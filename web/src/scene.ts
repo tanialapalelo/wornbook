@@ -25,7 +25,7 @@ const LINE = {
   lantai: { y: 0, first: 0.44, next: 0.34, scale: 0.85, turn: -0.2 },
 }
 const WALL = -0.2
-const WALL_COLOR = '#a2aa9b'
+const WALL_COLOR = '#c4a5a5', TRIM_COLOR = '#c2a3a3'
 /** How much of the wall is in view, in metres from top to bottom. */
 const VIEW = 2.12
 /** How many pictures stay loaded. */
@@ -64,10 +64,10 @@ export class Scene {
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(22, 1, 0.1, 30)
   private steel = new T.MeshStandardMaterial({ color: '#c4c7c9', metalness: 1, roughness: 0.24 })
-  private wood = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, map: grain() })
+  private satin = new T.MeshPhysicalMaterial({ color: '#f0d9d2', roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: '#ffffff' })
   private brass = new T.MeshStandardMaterial({ color: '#d0a868', metalness: 1, roughness: 0.3, envMapIntensity: 1.6 })
   private low = new T.Group() // the lower rail, out of the way when no clothes hang
-  private rings = {} as Record<Row, T.Group>
+  private ties = {} as Record<Row, T.Group>
   private garments = new Map<number, Garment>()
   private rails = Object.fromEntries(ROWS.map(r => [r, { at: 0, to: 0, away: 0, open: 0, fast: false, list: [] }])) as unknown as Record<Row, Rail>
   private locked: ReadonlySet<Kind> = new Set()
@@ -203,7 +203,7 @@ export class Scene {
       return m
     }
     const wall = new T.MeshStandardMaterial({ color: WALL_COLOR, roughness: 0.96, map: plaster() })
-    const trim = new T.MeshStandardMaterial({ color: '#99a192', roughness: 0.75 })
+    const trim = new T.MeshStandardMaterial({ color: TRIM_COLOR, roughness: 0.75 })
     box(12, 6, 0.1, 0, 3, WALL - 0.05, wall).castShadow = false
     box(12, 0.15, 0.018, 0, 0.075, WALL + 0.009, trim)
     box(12, 0.016, 0.028, 0, 0.156, WALL + 0.014, trim)
@@ -228,19 +228,12 @@ export class Scene {
         this.rod([x, y, WALL], [x, y, WALL + 0.01], 0.019, this.brass, parent)
       }
     }
-    const red = new T.MeshStandardMaterial({ color: '#d2452d', roughness: 0.45 })
+    const ribbon = new T.MeshPhysicalMaterial({ color: '#8e1f40', roughness: 0.38, sheen: 0.6, sheenRoughness: 0.3, sheenColor: '#e58aa4', side: T.DoubleSide })
     for (const row of ROWS) {
-      // Two rings hold the hanger in its place on the rail: this piece is locked.
-      const pair = this.rings[row] = new T.Group()
-      for (const x of [-0.05, 0.05]) {
-        const ring = new T.Mesh(new T.TorusGeometry(0.024, 0.01, 12, 40), red)
-        ring.position.x = x
-        ring.rotation.y = Math.PI / 2 - 0.45
-        ring.castShadow = true
-        pair.add(ring)
-      }
-      pair.visible = false
-      scene.add(pair)
+      // A ribbon ties the hanger to the rail: this piece is locked.
+      const tie = this.ties[row] = bow(ribbon)
+      tie.visible = false
+      scene.add(tie)
     }
 
     const sun = new T.SpotLight('#ffeedd', 1.7, 0, 0.26, 0.3, 0)
@@ -285,7 +278,7 @@ export class Scene {
       m.castShadow = true
       g.add(m)
     }
-    tube([[-0.022, 0.004, 0], [-0.02, 0.02, 0], [0, 0.03, 0], [0.021, 0.018, 0], [0.02, -0.004, 0], [0.004, -0.022, 0], [0, -0.05, 0]], 0.0026, this.steel)
+    tube([[-0.022, 0.004, 0], [-0.02, 0.02, 0], [0, 0.03, 0], [0.021, 0.018, 0], [0.02, -0.004, 0], [0.004, -0.022, 0], [0, -0.05, 0]], 0.0026, this.brass)
     if (kind === 'bawahan') {
       tube([[-w * 0.32, -0.056, 0], [0, -0.05, 0], [w * 0.32, -0.056, 0]], 0.005, this.steel)
       for (const s of [-1, 1]) {
@@ -294,7 +287,7 @@ export class Scene {
         g.add(clip)
       }
     } else {
-      tube([[-w * 0.24, -0.108, -0.006], [-w * 0.17, -0.078, -0.006], [0, -0.05, -0.006], [w * 0.17, -0.078, -0.006], [w * 0.24, -0.108, -0.006]], 0.0085, this.wood)
+      tube([[-w * 0.24, -0.108, -0.006], [-w * 0.17, -0.078, -0.006], [0, -0.05, -0.006], [w * 0.17, -0.078, -0.006], [w * 0.24, -0.108, -0.006]], 0.0135, this.satin)
     }
     return g
   }
@@ -512,9 +505,9 @@ export class Scene {
         if (d >= n / 2) d -= n
         places.set(g, [row, d])
       })
-      const ring = this.rings[row]
-      ring.visible = away === 1 && open === 0 && row !== 'lantai'
-      ring.position.set(middle, LINE[row].y, 0)
+      const tie = this.ties[row]
+      tie.visible = away === 1 && open === 0 && row !== 'lantai'
+      tie.position.set(middle, LINE[row].y - 0.012, row === 'atas' ? 0.17 : 0.11)
     }
 
     for (const g of this.garments.values()) {
@@ -571,24 +564,6 @@ export class Scene {
       g.swing.rotation.z = g.angle
     }
   }
-}
-
-/** Long, uneven streaks along the wood. */
-function grain() {
-  const c = document.createElement('canvas')
-  c.width = 64
-  c.height = 512
-  const x = c.getContext('2d')!
-  x.fillStyle = '#b98a58'
-  x.fillRect(0, 0, 64, 512)
-  for (let i = 0; i < 90; i++) {
-    x.fillStyle = `rgba(${i % 3 ? '92,52,22' : '214,160,104'},${0.05 + Math.random() * 0.16})`
-    x.fillRect(Math.random() * 64, Math.random() * 512 - 120, 1 + Math.random() * 3, 120 + Math.random() * 380)
-  }
-  const map = new T.CanvasTexture(c)
-  map.colorSpace = T.SRGBColorSpace
-  map.wrapS = map.wrapT = T.RepeatWrapping
-  return map
 }
 
 function texture(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void, repeat?: [number, number]) {
@@ -666,3 +641,38 @@ const panes = () => texture(64, 64, x => {
   x.fillStyle = '#fff'
   for (let c = 0; c < 2; c++) for (let r = 0; r < 4; r++) x.fillRect(21 + c * 12, 11 + r * 11, 10, 9)
 })
+
+/** A satin bow, about 17 cm wide: two loops, two tails and the knot. */
+function bow(material: T.Material) {
+  const g = new T.Group()
+  const part = (draw: (s: T.Shape) => void, z: number) => {
+    const shape = new T.Shape()
+    draw(shape)
+    for (const side of [-1, 1]) {
+      const m = new T.Mesh(new T.ExtrudeGeometry(shape, { depth: 0.004, bevelThickness: 0.012, bevelSize: 0.009, bevelOffset: -0.004, bevelSegments: 8, curveSegments: 20 }), material)
+      m.scale.x = side
+      m.position.z = z
+      m.rotation.y = side * -0.25
+      m.castShadow = true
+      g.add(m)
+    }
+  }
+  part(s => {
+    s.moveTo(0.004, 0.006)
+    s.bezierCurveTo(0.03, 0.03, 0.06, 0.05, 0.076, 0.036)
+    s.bezierCurveTo(0.086, 0.02, 0.084, -0.014, 0.074, -0.022)
+    s.bezierCurveTo(0.055, -0.03, 0.03, -0.014, 0.004, -0.006)
+  }, 0.004)
+  part(s => {
+    s.moveTo(0, 0)
+    s.bezierCurveTo(0.012, -0.03, 0.016, -0.06, 0.034, -0.096)
+    s.lineTo(0.046, -0.082)
+    s.lineTo(0.06, -0.088)
+    s.bezierCurveTo(0.044, -0.06, 0.03, -0.03, 0.008, 0)
+  }, -0.004)
+  const knot = new T.Mesh(new T.SphereGeometry(0.013, 20, 16), material)
+  knot.scale.set(0.9, 1.1, 0.8)
+  knot.position.z = 0.012
+  g.add(knot)
+  return g
+}
