@@ -1,4 +1,4 @@
-// Package wardrobe is the clothes, the week plan and the try-on pictures.
+// Package wardrobe is the clothes, the outfits by date and the try-on pictures.
 // Every query takes the user's id: no row is ever reached by its own id alone.
 package wardrobe
 
@@ -26,8 +26,6 @@ const (
 	// MaxItems bounds how much one account can store.
 	MaxItems = 400
 	maxBytes = 400 << 20 // of pictures per account
-	// Days in the plan, Monday to Friday.
-	Days = 5
 
 	itemSide = 1100
 	bodySide = 1280
@@ -36,7 +34,12 @@ const (
 
 	maxOccasion  = 24
 	maxOccasions = 12
+
+	maxSpan  = 62 * 24 * time.Hour // of outfits in one answer
+	maxAhead = 70 * 24 * time.Hour // that can be planned
 )
+
+var firstDay = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // The values the database accepts. Occasions are only where everyone starts:
 // more can be made, see SetOccasion.
@@ -220,10 +223,26 @@ func (s *Service) AddSamples(ctx context.Context, user int64) error {
 	})
 }
 
-// RemoveSamples deletes the example clothes and the try-ons that show them.
+// RemoveSamples deletes the example clothes, also from the saved outfits, and
+// the try-ons that show them.
 func (s *Service) RemoveSamples(ctx context.Context, user int64) error {
-	_, err := s.db.Exec(ctx, `WITH gone AS (DELETE FROM items WHERE user_id = $1 AND sample RETURNING id::text)
-		DELETE FROM tryons WHERE user_id = $1 AND string_to_array(outfit, ',') && ARRAY(SELECT id FROM gone)`, user)
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, user); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM outfit_pieces p USING items i
+			WHERE i.id = p.item_id AND i.user_id = $1 AND i.sample`, user); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `WITH gone AS (DELETE FROM items WHERE user_id = $1 AND sample RETURNING id::text)
+			DELETE FROM tryons WHERE user_id = $1 AND string_to_array(outfit, ',') && ARRAY(SELECT id FROM gone)`, user)
+		return err
+	})
+}
+
+// lock makes changes to one account wait for each other.
+func lock(ctx context.Context, tx pgx.Tx, user int64) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, user)
 	return err
 }
 
@@ -231,7 +250,7 @@ func (s *Service) RemoveSamples(ctx context.Context, user int64) error {
 // place, and checks that n more items fit. A single
 // picture may still pass the byte limit; the next one does not.
 func room(ctx context.Context, tx pgx.Tx, user int64, n int) error {
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, user); err != nil {
+	if err := lock(ctx, tx, user); err != nil {
 		return err
 	}
 	var have int
@@ -275,7 +294,7 @@ func (s *Service) Update(ctx context.Context, user, id int64, d Details) error {
 // mayUse checks that new occasions still fit in the account. It locks the
 // user's row, so two requests at once cannot both take the last place.
 func mayUse(ctx context.Context, tx pgx.Tx, user int64, names ...string) error {
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, user); err != nil {
+	if err := lock(ctx, tx, user); err != nil {
 		return err
 	}
 	var have, added int
@@ -316,10 +335,17 @@ func (s *Service) SetOccasion(ctx context.Context, user int64, name string, ids 
 	})
 }
 
-// Delete removes one garment, also from the week plan, and the try-ons that
-// show it: nothing would lead to those pictures any more.
+// Delete removes one garment and the try-ons that show it: nothing would lead
+// to those pictures any more. Saved outfits keep its name.
 func (s *Service) Delete(ctx context.Context, user, id int64) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, user); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE outfit_pieces p SET name = i.name FROM items i
+			WHERE i.id = $2 AND i.user_id = $1 AND p.item_id = i.id`, user, id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM tryons WHERE user_id = $1 AND $2 = ANY(string_to_array(outfit, ','))`,
 			user, strconv.FormatInt(id, 10)); err != nil {
 			return err
@@ -334,51 +360,68 @@ func (s *Service) Image(ctx context.Context, user, id int64) ([]byte, error) {
 	return s.blob(ctx, `SELECT image FROM items WHERE id = $2 AND user_id = $1`, user, id)
 }
 
-// Week returns the item ids planned for each weekday.
-func (s *Service) Week(ctx context.Context, user int64) ([Days][]int64, error) {
-	var week [Days][]int64
-	for i := range week {
-		week[i] = []int64{}
-	}
-	rows, err := s.db.Query(ctx, `SELECT day, item_id FROM outfit_items WHERE user_id = $1 ORDER BY day, item_id`, user)
-	if err != nil {
-		return week, fmt.Errorf("read week: %w", err)
-	}
-	var day int
-	var id int64
-	_, err = pgx.ForEachRow(rows, []any{&day, &id}, func() error {
-		week[day] = append(week[day], id)
-		return nil
-	})
-	return week, err
+// Outfit is what was planned or worn on one date.
+type Outfit struct {
+	Day   string   `json:"day"` // such as 2026-12-25
+	Items []int64  `json:"items"`
+	Gone  []string `json:"gone"` // names of garments deleted since
 }
 
-// Plan sets the outfit of one weekday; no ids clears it.
-func (s *Service) Plan(ctx context.Context, user int64, day int, ids []int64) error {
-	if day < 0 || day >= Days {
-		return ErrNotFound
+// History is the outfits of some dates, and the first date there is any.
+type History struct {
+	First string   `json:"first"` // empty when nothing was ever saved
+	Days  []Outfit `json:"days"`
+}
+
+// Outfits lists the saved outfits from one date up to and including another.
+func (s *Service) Outfits(ctx context.Context, user int64, from, to time.Time) (History, error) {
+	h := History{Days: []Outfit{}}
+	if to.Before(from) || to.Sub(from) > maxSpan {
+		return h, InvalidError("rentang tanggal paling panjang dua bulan")
+	}
+	if err := s.db.QueryRow(ctx, `SELECT coalesce(to_char(min(day), 'YYYY-MM-DD'), '') FROM outfit_pieces WHERE user_id = $1`,
+		user).Scan(&h.First); err != nil {
+		return h, fmt.Errorf("read first outfit: %w", err)
+	}
+	rows, err := s.db.Query(ctx, `SELECT to_char(day, 'YYYY-MM-DD'),
+			coalesce(array_agg(item_id ORDER BY item_id) FILTER (WHERE item_id IS NOT NULL), '{}'),
+			coalesce(array_agg(coalesce(name, '') ORDER BY id) FILTER (WHERE item_id IS NULL), '{}')
+		FROM outfit_pieces WHERE user_id = $1 AND day BETWEEN $2 AND $3 GROUP BY day ORDER BY day`, user, from, to)
+	if err != nil {
+		return h, fmt.Errorf("read outfits: %w", err)
+	}
+	var o Outfit
+	_, err = pgx.ForEachRow(rows, []any{&o.Day, &o.Items, &o.Gone}, func() error {
+		h.Days = append(h.Days, o)
+		o = Outfit{}
+		return nil
+	})
+	return h, err
+}
+
+// Plan sets the outfit of one date; no ids clears it.
+func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int64) error {
+	if day.Before(firstDay) || day.After(s.now().Add(maxAhead)) {
+		return InvalidError("tanggal ini terlalu jauh")
 	}
 	if len(ids) > len(Types) {
 		return InvalidError("satu outfit paling banyak lima baju")
 	}
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM outfit_items WHERE user_id = $1 AND day = $2`, user, day); err != nil {
+		if err := lock(ctx, tx, user); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO outfit_items (user_id, day, item_id)
-			SELECT DISTINCT $1::bigint, $2::smallint, unnest($3::bigint[])`, user, day, ids)
+		if _, err := tx.Exec(ctx, `DELETE FROM outfit_pieces WHERE user_id = $1 AND day = $2`, user, day); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO outfit_pieces (user_id, day, item_id)
+			SELECT DISTINCT $1::bigint, $2::date, unnest($3::bigint[])`, user, day, ids)
 		return err
 	})
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23503" { // foreign key: not this user's item
 		return ErrNotFound
 	}
-	return err
-}
-
-// ClearWeek empties the plan.
-func (s *Service) ClearWeek(ctx context.Context, user int64) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM outfit_items WHERE user_id = $1`, user)
 	return err
 }
 

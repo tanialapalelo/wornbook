@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/tanialapalelo/lemari/internal/ai"
@@ -114,13 +113,19 @@ func (d Deps) removeSamples(w http.ResponseWriter, r *http.Request) {
 	d.done(w, r, d.Wardrobe.RemoveSamples(r.Context(), userID(r)))
 }
 
-func (d Deps) week(w http.ResponseWriter, r *http.Request) {
-	week, err := d.Wardrobe.Week(r.Context(), userID(r))
+func (d Deps) outfits(w http.ResponseWriter, r *http.Request) {
+	from, err1 := time.Parse(time.DateOnly, r.URL.Query().Get("from"))
+	to, err2 := time.Parse(time.DateOnly, r.URL.Query().Get("to"))
+	if err1 != nil || err2 != nil {
+		d.fail(w, r, wardrobe.InvalidError("tanggal tidak dikenal"))
+		return
+	}
+	history, err := d.Wardrobe.Outfits(r.Context(), userID(r), from, to)
 	if err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, week)
+	writeJSON(w, http.StatusOK, history)
 }
 
 func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
@@ -128,15 +133,12 @@ func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &ids) {
 		return
 	}
-	if !slices.Contains([]string{"0", "1", "2", "3", "4"}, r.PathValue("id")) {
+	day, err := time.Parse(time.DateOnly, r.PathValue("day"))
+	if err != nil {
 		d.fail(w, r, wardrobe.ErrNotFound)
 		return
 	}
-	d.done(w, r, d.Wardrobe.Plan(r.Context(), userID(r), int(pathID(r)), ids))
-}
-
-func (d Deps) clearWeek(w http.ResponseWriter, r *http.Request) {
-	d.done(w, r, d.Wardrobe.ClearWeek(r.Context(), userID(r)))
+	d.done(w, r, d.Wardrobe.Plan(r.Context(), userID(r), day, ids))
 }
 
 // tag asks Claude what is on a photo. The photo is not stored.

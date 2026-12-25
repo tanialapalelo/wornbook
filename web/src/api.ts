@@ -10,6 +10,17 @@ export interface Details {
   occasions: Occasion[]
   fit: Fit
 }
+/** The outfit saved for one date. "gone" has the names of clothes deleted since. */
+export interface Saved {
+  day: string
+  items: number[]
+  gone: string[]
+}
+export interface History {
+  /** The first date with an outfit, or empty. */
+  first: string
+  days: Saved[]
+}
 export interface Item extends Details {
   id: number
   sample: boolean
@@ -72,9 +83,8 @@ export const api = {
   removeSamples: () => run('DELETE', '/samples'),
   tag: async (picture: Blob) => (await send('POST', '/tag', picture, picture.type)).json() as Promise<Partial<Details>>,
 
-  week: () => json<number[][]>('GET', '/week'),
-  plan: (day: number, ids: number[]) => run('PUT', `/week/${day}`, ids),
-  clearWeek: () => run('DELETE', '/week'),
+  outfits: (from: string, to: string) => json<History>('GET', `/outfits?from=${from}&to=${to}`),
+  plan: (day: string, ids: number[]) => run('PUT', `/outfits/${day}`, ids),
 
   body: async () => {
     const res = await send('GET', '/body')
