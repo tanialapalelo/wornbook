@@ -29,6 +29,10 @@ export interface Room {
   /** What each weekday is for, Monday first. */
   usual: Purpose[]
   setUsual(days: Purpose[]): Promise<void>
+  /** What was saved for some dates, of any week. */
+  plans(from: Day, to: Day): Promise<Map<Day, Saved>>
+  /** Says what one date without an outfit is for, of any week. */
+  setDay(day: Day, purpose: Purpose): Promise<void>
   /** Makes exactly these clothes suit an occasion; a new one is used at once. */
   setOccasion(name: Occasion, ids: number[]): Promise<void>
   wear(item: Item): void
@@ -47,14 +51,15 @@ const optional = (k: Kind) => k === 'luaran' || k === 'sepatu' || ACCESSORIES.in
 export async function openRoom(app: HTMLElement, session: Session, onLogout: () => void): Promise<() => void> {
   let week0 = monday(today()), wanted = week0
   let writes = 0, lastWrite: Promise<unknown> = Promise.resolve()
-  /** Reads a week, and again when an outfit was saved meanwhile. */
-  async function fetchWeek(week: Day): Promise<Map<Day, Saved>> {
+  /** Reads some dates, and again when something was saved meanwhile. */
+  async function fetchDays(from: Day, to: Day): Promise<Map<Day, Saved>> {
     await lastWrite
-    const n = writes, { days, usual } = await api.outfits(week, plus(week, 6))
-    if (n !== writes) return fetchWeek(week)
+    const n = writes, { days, usual } = await api.outfits(from, to)
+    if (n !== writes) return fetchDays(from, to)
     room.usual = usual
     return new Map(days.map(o => [o.day, o]))
   }
+  const fetchWeek = (week: Day) => fetchDays(week, plus(week, 6))
   /** One after the other, so the last choice is also the last to arrive. */
   function write(send: () => Promise<void>) {
     writes++
@@ -166,6 +171,21 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       room.usual = days // at once, so a choice made meanwhile is compared with the new week
       try { await write(() => api.setUsual(days)) } catch (e) { room.usual = before; throw e }
       if (done ? !weekReady() : !pasted(day) && purposeOf(day) !== was) return done ? start() : open(day)
+      draw()
+    },
+    plans: fetchDays,
+    async setDay(on, p) {
+      const own = p === room.usual[weekday(on)] ? null : p
+      try { await write(() => api.setDay(on, own)) } catch (e) {
+        // An outfit saved on another device: show it, so it is not pasted over.
+        if (e instanceof ApiError && e.status === 409 && monday(on) === wanted) await goWeek(wanted)
+        throw e
+      }
+      if (monday(on) !== week0) return
+      const was = purposeOf(day)
+      if (own === null) saved.delete(on)
+      else saved.set(on, { day: on, items: [], gone: [], occasion: own })
+      if (done ? !weekReady() : on === date(day) && p !== was) return done ? start() : open(day)
       draw()
     },
     async setOccasion(name, ids) {

@@ -14,7 +14,8 @@ Indonesian.
 - **Occasions**: office, casual and weddings to start with; add your own and tick
   the clothes that suit it.
 - **The usual week**: say once what each weekday is for, or that it needs no
-  outfit (Atur hari). A single date can be different, such as a wedding on Saturday.
+  outfit (Atur hari). Every date can still be different: the office this Saturday,
+  casual the next.
 - **History**: outfits are kept by date, for as long as you like. Page through the
   weeks, or see a whole month under Riwayat.
 - **Coba di saya** (optional): draws the outfit on your own photo with Google
