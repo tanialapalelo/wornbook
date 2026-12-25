@@ -42,12 +42,20 @@ export function openCloset(room: Room, logout: () => void) {
     const note = (i: Item) => {
       if (i.fit !== 'muat') return i.fit === 'sempit' ? 'Sempit' : 'Longgar'
       const worn = room.week.filter(ids => ids.includes(i.id)).length
-      return worn ? `Dipakai ${worn} hari minggu ini` : 'Belum dipakai minggu ini'
+      return worn ? `Dipakai ${worn} hari di minggu yang dibuka` : 'Belum dipakai di minggu yang dibuka'
     }
     const cards = shown.map(i => el('button', { type: 'button', onclick: () => one(i) },
       el('span', { className: 'foto' }, el('img', { src: imageURL(i.id), alt: '', loading: 'lazy' })), el('b', {}, i.name), el('small', {}, note(i))))
     const samples = el('button', { type: 'button', className: 'tautan' }, 'Hapus baju contoh')
-    samples.onclick = () => void busy(samples, 'Menghapus…', async () => { await api.removeSamples(); await room.reload(); overview() })
+    let sure = false
+    samples.onclick = () => {
+      if (!sure) {
+        sure = true
+        samples.textContent = 'Yakin hapus? Juga hilang dari riwayat. Tekan sekali lagi'
+        return
+      }
+      void busy(samples, 'Menghapus…', async () => { await api.removeSamples(); await room.reload(); overview() })
+    }
     body.replaceChildren(
       el('div', { className: 'saring' },
         select<Kind | ''>('Jenis', [['', 'Semua jenis'], ...KIND_NAMES], kind, v => { kind = v; overview() }),

@@ -11,6 +11,8 @@ Indonesian.
   least this week comes first.
 - **Occasions**: office, casual and weddings to start with; add your own and tick
   the clothes that suit it.
+- **History**: outfits are kept by date, for as long as you like. Page through the
+  weeks, or see a whole month under Riwayat.
 - **Coba di saya** (optional): draws the outfit on your own photo with Google
   Gemini. Needs an API key and costs a few cents per picture.
 - **Automatic details** (optional): Claude names and sorts new clothes.

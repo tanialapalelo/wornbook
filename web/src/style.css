@@ -28,7 +28,7 @@ small{font-size:14px;color:var(--teks2)}
 @media(hover:hover){
   .aksi>button:not(.utama):not(.tautan):enabled:hover,.pilih:not(.utama):hover{background:#e4e8db}
   .utama:enabled:hover,.pilih.utama:hover{background:#35412f}
-  .panah:enabled:hover,.kunci[aria-pressed=false]:hover,nav button[aria-current=false]:hover{background:var(--angkat)}
+  .panah:enabled:hover,.riwayat:hover,.kunci[aria-pressed=false]:hover,nav button[aria-current=false]:hover{background:var(--angkat)}
 }
 
 /* ruang ganti */
@@ -42,6 +42,12 @@ main>canvas:active{cursor:grabbing}
 .suara{position:absolute;left:16px;bottom:12px;width:44px;height:44px;display:grid;place-items:center;padding:0}
 aside{grid-area:1/2;background:var(--kertas);display:flex;flex-direction:column;gap:20px;padding:20px 24px 24px;overflow:auto}
 nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 -8px}
+nav{white-space:nowrap}
+.waktu{display:grid;gap:4px}
+.pekan{display:flex;align-items:center;margin:0 -8px}
+.pekan b{font-weight:500;min-width:112px;text-align:center}
+.riwayat{margin-left:auto;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 8px;border-radius:8px;font-weight:500}
+.catatan{display:grid;gap:4px;justify-items:start}
 nav button{display:grid;justify-items:center;gap:4px;padding:8px 4px;border-radius:10px;font-size:14px;color:var(--teks2)}
 nav button[aria-current=true]{background:var(--dinding);color:var(--teks);font-weight:600}
 .susunan{position:relative;display:block;aspect-ratio:1/1.9;height:96px}
@@ -115,6 +121,18 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
 .coba>div{display:grid;gap:16px;justify-items:start}
 .pesan{pointer-events:none;position:fixed;z-index:9;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:min(92vw,52ch);background:var(--teks);color:var(--kertas);padding:12px 20px;border-radius:10px}
 
+/* riwayat */
+.bulan{display:flex;align-items:center;gap:4px;margin-left:-12px}
+.bulan h2{margin:0;font-size:18px;font-weight:500;min-width:168px;text-align:center}
+.kalender{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.kalender .hari{font-size:14px;color:var(--teks2);padding-left:8px}
+.kalender button{width:100%;height:100%;min-height:64px;padding:8px;display:flex;flex-direction:column;gap:4px;border-radius:10px;text-align:left;background:var(--angkat)}
+.kalender button:has(.susunan){background:var(--dinding)}
+.kalender span:first-child{font-size:14px;font-weight:500}
+.kalender [aria-current]>span:first-child{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.kalender .susunan{height:auto;width:min(100%,72px);margin:0 auto}
+.kalender small{font-size:12px;line-height:1.25;color:var(--teks)}
+
 /* acara */
 .baru{display:flex;gap:8px;align-items:end;max-width:480px}
 .baru label{flex:1;min-width:0;display:grid;gap:4px;font-size:14px;font-weight:500}
@@ -146,7 +164,8 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   .kepala button{padding:0 8px;font-size:15px}
   main{grid-area:2/1}
   .suara{left:4px;bottom:4px}
-  aside{grid-area:3/1;gap:8px;padding:8px 16px calc(12px + env(safe-area-inset-bottom));overflow:visible}
+  aside{grid-area:3/1;gap:8px;padding:8px 16px 0;overflow:visible}
+  aside>.aksi{position:sticky;bottom:0;padding:8px 0 calc(12px + env(safe-area-inset-bottom));background:var(--kertas)}
   nav button{padding:8px 0;min-height:44px;align-content:center}
   nav .susunan{display:none}
   .acara>div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
@@ -158,6 +177,8 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   .pesan{bottom:auto;top:64px}
   .kosong{padding:16px 0}
   .minggu{padding:8px 0 16px 16px}
+  .kalender{gap:4px}
+  .kalender button{padding:4px}
   .minggu ol{grid-template-columns:repeat(5,44%);overflow-x:auto}
   dialog{width:100vw;height:100dvh;border-radius:0}
   dialog>header{padding:8px 8px 8px 16px}
