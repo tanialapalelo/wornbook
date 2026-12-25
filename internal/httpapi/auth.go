@@ -1,0 +1,171 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+
+	"github.com/tanialapalelo/lemari/internal/auth"
+)
+
+// The __Host- prefix makes browsers refuse this cookie unless it came over a
+// secure connection from exactly this host, so a sibling subdomain cannot set it.
+const sessionCookie = "__Host-session"
+
+func (d Deps) signUp(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	s, err := d.Auth.SignUp(r.Context(), in.Email, in.Password, in.Code, clientIP(r, d.TrustProxy))
+	d.answerLogin(w, r, s, err)
+}
+
+func (d Deps) login(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	s, err := d.Auth.Login(r.Context(), in.Email, in.Password, clientIP(r, d.TrustProxy))
+	d.answerLogin(w, r, s, err)
+}
+
+func (d Deps) answerLogin(w http.ResponseWriter, r *http.Request, s auth.Session, err error) {
+	switch {
+	case errors.Is(err, auth.ErrRateLimited):
+		w.Header().Set("Retry-After", "600")
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "Terlalu banyak percobaan. Coba lagi 10 menit lagi.")
+	case errors.Is(err, auth.ErrWrongCode):
+		writeError(w, http.StatusForbidden, "wrong_code", "Kode undangan salah.")
+	case errors.Is(err, auth.ErrInvalidEmail):
+		writeError(w, http.StatusBadRequest, "invalid_email", "Alamat email ini tidak benar.")
+	case errors.Is(err, auth.ErrWeakPassword):
+		writeError(w, http.StatusBadRequest, "weak_password", "Kata sandi harus 10 sampai 128 karakter.")
+	case errors.Is(err, auth.ErrEmailTaken):
+		writeError(w, http.StatusConflict, "email_taken", "Email ini sudah punya akun. Masuk saja.")
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau kata sandi salah.")
+	case err != nil:
+		d.fail(w, r, err)
+	default:
+		http.SetCookie(w, newCookie(s.Token, int(auth.SessionLifetime.Seconds())))
+		writeJSON(w, http.StatusOK, d.describe(s.User))
+	}
+}
+
+func (d Deps) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if err := d.Auth.Logout(r.Context(), c.Value); err != nil {
+			d.fail(w, r, err)
+			return
+		}
+	}
+	http.SetCookie(w, newCookie("", -1))
+	w.Header().Set("Clear-Site-Data", `"cache"`) // photos must not stay behind on a shared computer
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// session says who is logged in, or {"user": null}, always with 200: the page
+// asks on every load, and a 401 there would show up as a console error.
+func (d Deps) session(w http.ResponseWriter, r *http.Request) {
+	user, err := d.user(r)
+	switch {
+	case errors.Is(err, auth.ErrNoSession):
+		writeJSON(w, http.StatusOK, map[string]any{"user": nil})
+	case err != nil:
+		d.fail(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, d.describe(user))
+	}
+}
+
+func (d Deps) describe(u auth.User) map[string]any {
+	return map[string]any{
+		"user":     map[string]string{"email": u.Email},
+		"features": map[string]bool{"tag": d.Tagger != nil, "tryon": d.Fitter != nil},
+	}
+}
+
+func (d Deps) user(r *http.Request) (auth.User, error) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return auth.User{}, auth.ErrNoSession
+	}
+	return d.Auth.UserForToken(r.Context(), c.Value)
+}
+
+type userKey struct{}
+
+func userID(r *http.Request) int64 {
+	u, _ := r.Context().Value(userKey{}).(auth.User)
+	return u.ID
+}
+
+// requireSession guards the whole /api tree except health and /api/auth/*, so
+// a route added later is protected by default.
+func (d Deps) requireSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if !strings.HasPrefix(p, "/api/") || p == "/api/health" || strings.HasPrefix(p, "/api/auth/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		user, err := d.user(r)
+		if errors.Is(err, auth.ErrNoSession) {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "Masuk dulu.")
+			return
+		}
+		if err != nil {
+			d.fail(w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
+	})
+}
+
+func newCookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name: sessionCookie, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	}
+}
+
+// clientIP is the caller's address for rate limiting. Behind a proxy the last
+// X-Forwarded-For entry is the one that proxy itself appended.
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
+			parts := strings.Split(xff[len(xff)-1], ",")
+			return network(strings.TrimSpace(parts[len(parts)-1]))
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return network(host)
+}
+
+// network groups IPv6 addresses by /64: one connection usually owns all of it
+// and could otherwise use a new address for every attempt.
+func network(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Unmap().Is4() {
+		return ip
+	}
+	prefix, err := addr.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return prefix.String()
+}

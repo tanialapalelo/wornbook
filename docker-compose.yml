@@ -1,0 +1,44 @@
+# Local stack: Postgres 17 + the app on http://localhost:8092
+#
+#   docker compose up -d --build --wait
+#
+# Ports bind to 127.0.0.1 only and the values below are throwaways for this
+# machine. docs/deploy.md has the production settings.
+name: lemari
+
+services:
+  db:
+    image: postgres:17.9-alpine
+    environment:
+      POSTGRES_USER: lemari
+      POSTGRES_PASSWORD: lemari-dev
+      POSTGRES_DB: lemari
+    ports: ["127.0.0.1:${DB_PORT:-5448}:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lemari -d lemari"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://lemari:lemari-dev@db:5432/lemari?sslmode=disable
+      SIGNUP_CODE: ${SIGNUP_CODE:-lemari-di-laptop}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports: ["127.0.0.1:${APP_PORT:-8092}:8080"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "/server", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:

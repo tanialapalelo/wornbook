@@ -1,0 +1,451 @@
+// Package wardrobe is the clothes, the week plan and the try-on pictures.
+// Every query takes the user's id: no row is ever reached by its own id alone.
+package wardrobe
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tanialapalelo/lemari/internal/images"
+	"github.com/tanialapalelo/lemari/internal/samples"
+)
+
+const (
+	// MaxItems bounds how much one account can store.
+	MaxItems = 400
+	maxBytes = 400 << 20 // of pictures per account
+	// Days in the plan, Monday to Friday.
+	Days = 5
+
+	itemSide = 1100
+	bodySide = 1280
+	maxName  = 60
+	maxColor = 30
+)
+
+// The values the database accepts.
+var (
+	Types     = []string{"atasan", "bawahan", "terusan", "luaran", "sepatu"}
+	Occasions = []string{"kantor", "santai", "kondangan"}
+	Fits      = []string{"muat", "sempit", "longgar"}
+)
+
+// Domain errors; handlers map them to status codes.
+var (
+	ErrNotFound = errors.New("not found")
+	ErrFull     = errors.New("the wardrobe is full")
+	ErrLimit    = errors.New("daily limit reached")
+)
+
+// InvalidError is a problem with what the user filled in.
+type InvalidError string
+
+func (e InvalidError) Error() string { return string(e) }
+
+// Details are the parts of an item its owner fills in.
+type Details struct {
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	Color     string   `json:"color"`
+	Occasions []string `json:"occasions"`
+	Fit       string   `json:"fit"`
+}
+
+// Item is one garment, without its picture.
+type Item struct {
+	ID int64 `json:"id"`
+	Details
+	Sample bool `json:"sample"`
+	Width  int  `json:"width"`
+	Height int  `json:"height"`
+}
+
+// Service reads and writes wardrobes.
+type Service struct {
+	db  *pgxpool.Pool
+	now func() time.Time
+}
+
+// New builds the service on a Postgres pool.
+func New(db *pgxpool.Pool, now func() time.Time) *Service { return &Service{db: db, now: now} }
+
+func (d *Details) clean() error {
+	d.Name, d.Color = strings.TrimSpace(d.Name), strings.TrimSpace(d.Color)
+	switch {
+	case d.Name == "" || utf8.RuneCountInString(d.Name) > maxName:
+		return InvalidError("nama harus 1 sampai 60 huruf")
+	case utf8.RuneCountInString(d.Color) > maxColor:
+		return InvalidError("warna paling panjang 30 huruf")
+	case !utf8.ValidString(d.Name+d.Color) || strings.ContainsRune(d.Name+d.Color, 0):
+		return InvalidError("nama atau warna berisi huruf yang tidak dikenal")
+	case !slices.Contains(Types, d.Type):
+		return InvalidError("jenis baju tidak dikenal")
+	case !slices.Contains(Fits, d.Fit):
+		return InvalidError("ukuran tidak dikenal")
+	}
+	chosen := []string{}
+	for _, o := range Occasions {
+		if slices.Contains(d.Occasions, o) {
+			chosen = append(chosen, o)
+		}
+	}
+	d.Occasions = chosen
+	return nil
+}
+
+// Items lists a wardrobe, oldest first.
+func (s *Service) Items(ctx context.Context, user int64) ([]Item, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, name, type, color, occasions, fit, sample, width, height
+		FROM items WHERE user_id = $1 ORDER BY id`, user)
+	if err != nil {
+		return nil, fmt.Errorf("list items: %w", err)
+	}
+	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
+		var i Item
+		err := r.Scan(&i.ID, &i.Name, &i.Type, &i.Color, &i.Occasions, &i.Fit, &i.Sample, &i.Width, &i.Height)
+		return i, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list items: %w", err)
+	}
+	return items, nil
+}
+
+// Add stores a garment with its cut-out picture.
+func (s *Service) Add(ctx context.Context, user int64, d Details, picture []byte) (Item, error) {
+	if err := d.clean(); err != nil {
+		return Item{}, err
+	}
+	png, w, h, err := images.Cutout(ctx, picture, itemSide)
+	if err != nil {
+		return Item{}, err
+	}
+	var out Item
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := room(ctx, tx, user, 1); err != nil {
+			return err
+		}
+		out, err = insert(ctx, tx, user, d, false, png, w, h)
+		return err
+	})
+	return out, err
+}
+
+type sample struct {
+	Details
+	png  []byte
+	w, h int
+}
+
+// sampleSet prepares the example clothes once, for every user after that.
+var sampleSet = sync.OnceValues(func() ([]sample, error) {
+	all, err := samples.All()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sample, len(all))
+	for i, p := range all {
+		png, w, h, err := images.Cutout(context.Background(), p.Image, itemSide)
+		if err != nil {
+			return nil, fmt.Errorf("sample %s: %w", p.File, err)
+		}
+		out[i] = sample{Details{Name: p.Name, Type: p.Type, Color: p.Color, Occasions: p.Occasions, Fit: p.Fit}, png, w, h}
+	}
+	return out, nil
+})
+
+// AddSamples fills the wardrobe with the example clothes, once.
+func (s *Service) AddSamples(ctx context.Context, user int64) error {
+	all, err := sampleSet()
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := room(ctx, tx, user, len(all)); err != nil {
+			return err
+		}
+		var have bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM items WHERE user_id = $1 AND sample)`, user).Scan(&have); err != nil || have {
+			return err
+		}
+		for _, p := range all {
+			if _, err := insert(ctx, tx, user, p.Details, true, p.png, p.w, p.h); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// RemoveSamples deletes the example clothes and the try-ons that show them.
+func (s *Service) RemoveSamples(ctx context.Context, user int64) error {
+	_, err := s.db.Exec(ctx, `WITH gone AS (DELETE FROM items WHERE user_id = $1 AND sample RETURNING id::text)
+		DELETE FROM tryons WHERE user_id = $1 AND string_to_array(outfit, ',') && ARRAY(SELECT id FROM gone)`, user)
+	return err
+}
+
+// room locks the user's row, so two uploads at once cannot both take the last
+// place, and checks that n more items fit. A single
+// picture may still pass the byte limit; the next one does not.
+func room(ctx context.Context, tx pgx.Tx, user int64, n int) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, user); err != nil {
+		return err
+	}
+	var have int
+	var bytes int64
+	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(sum(octet_length(image)), 0) FROM items WHERE user_id = $1`,
+		user).Scan(&have, &bytes); err != nil {
+		return err
+	}
+	if have+n > MaxItems || bytes >= maxBytes {
+		return ErrFull
+	}
+	return nil
+}
+
+func insert(ctx context.Context, tx pgx.Tx, user int64, d Details, sample bool, png []byte, w, h int) (Item, error) {
+	i := Item{Details: d, Sample: sample, Width: w, Height: h}
+	err := tx.QueryRow(ctx, `INSERT INTO items (user_id, name, type, color, occasions, fit, sample, width, height, image)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+		user, d.Name, d.Type, d.Color, d.Occasions, d.Fit, sample, w, h, png).Scan(&i.ID)
+	if err != nil {
+		return Item{}, fmt.Errorf("insert item: %w", err)
+	}
+	return i, nil
+}
+
+// Update changes the details of one garment.
+func (s *Service) Update(ctx context.Context, user, id int64, d Details) error {
+	if err := d.clean(); err != nil {
+		return err
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE items SET name = $3, type = $4, color = $5, occasions = $6, fit = $7
+		WHERE id = $2 AND user_id = $1`, user, id, d.Name, d.Type, d.Color, d.Occasions, d.Fit)
+	return affected(tag, err)
+}
+
+// Delete removes one garment, also from the week plan, and the try-ons that
+// show it: nothing would lead to those pictures any more.
+func (s *Service) Delete(ctx context.Context, user, id int64) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM tryons WHERE user_id = $1 AND $2 = ANY(string_to_array(outfit, ','))`,
+			user, strconv.FormatInt(id, 10)); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM items WHERE id = $2 AND user_id = $1`, user, id)
+		return affected(tag, err)
+	})
+}
+
+// Image returns the cut-out PNG of one garment.
+func (s *Service) Image(ctx context.Context, user, id int64) ([]byte, error) {
+	return s.blob(ctx, `SELECT image FROM items WHERE id = $2 AND user_id = $1`, user, id)
+}
+
+// Week returns the item ids planned for each weekday.
+func (s *Service) Week(ctx context.Context, user int64) ([Days][]int64, error) {
+	var week [Days][]int64
+	for i := range week {
+		week[i] = []int64{}
+	}
+	rows, err := s.db.Query(ctx, `SELECT day, item_id FROM outfit_items WHERE user_id = $1 ORDER BY day, item_id`, user)
+	if err != nil {
+		return week, fmt.Errorf("read week: %w", err)
+	}
+	var day int
+	var id int64
+	_, err = pgx.ForEachRow(rows, []any{&day, &id}, func() error {
+		week[day] = append(week[day], id)
+		return nil
+	})
+	return week, err
+}
+
+// Plan sets the outfit of one weekday; no ids clears it.
+func (s *Service) Plan(ctx context.Context, user int64, day int, ids []int64) error {
+	if day < 0 || day >= Days {
+		return ErrNotFound
+	}
+	if len(ids) > len(Types) {
+		return InvalidError("satu outfit paling banyak lima baju")
+	}
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM outfit_items WHERE user_id = $1 AND day = $2`, user, day); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO outfit_items (user_id, day, item_id)
+			SELECT DISTINCT $1::bigint, $2::smallint, unnest($3::bigint[])`, user, day, ids)
+		return err
+	})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" { // foreign key: not this user's item
+		return ErrNotFound
+	}
+	return err
+}
+
+// ClearWeek empties the plan.
+func (s *Service) ClearWeek(ctx context.Context, user int64) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM outfit_items WHERE user_id = $1`, user)
+	return err
+}
+
+// Limit is how many paid calls of one kind a day allows.
+type Limit struct {
+	PerUser int
+	Total   int // all accounts together, so more accounts never cost more
+}
+
+// Spend counts one paid AI call and fails when today's limit is used up. Only
+// one request at a time gets to check and count, so parallel ones cannot pass.
+func (s *Service) Spend(ctx context.Context, user int64, kind string, limit Limit) error {
+	day := s.now().UTC()
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('ai_usage'))`); err != nil {
+			return err
+		}
+		var mine, all int
+		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(calls) FILTER (WHERE user_id = $1), 0), coalesce(sum(calls), 0)
+			FROM ai_usage WHERE day = $2 AND kind = $3`, user, day, kind).Scan(&mine, &all); err != nil {
+			return err
+		}
+		if mine >= limit.PerUser || all >= limit.Total {
+			return ErrLimit
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO ai_usage AS a (user_id, day, kind, calls) VALUES ($1, $2, $3, 1)
+			ON CONFLICT (user_id, day, kind) DO UPDATE SET calls = a.calls + 1`, user, day, kind)
+		return err
+	})
+	if err != nil && !errors.Is(err, ErrLimit) {
+		return fmt.Errorf("count ai call: %w", err)
+	}
+	return err
+}
+
+// SetBody stores the photo used for try-ons. Pictures made from the old one go.
+func (s *Service) SetBody(ctx context.Context, user int64, photo []byte) error {
+	jpg, err := images.Photo(ctx, photo, bodySide)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM body_photos WHERE user_id = $1`, user); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO body_photos (user_id, image) VALUES ($1, $2)`, user, jpg)
+		return err
+	})
+}
+
+// DeleteBody removes the photo and every picture made from it.
+func (s *Service) DeleteBody(ctx context.Context, user int64) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM body_photos WHERE user_id = $1`, user)
+	return err
+}
+
+// Body returns the photo and its id, which changes when it is replaced.
+func (s *Service) Body(ctx context.Context, user int64) (id int64, photo []byte, err error) {
+	err = s.db.QueryRow(ctx, `SELECT id, image FROM body_photos WHERE user_id = $1`, user).Scan(&id, &photo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return id, photo, err
+}
+
+// Piece is one garment of an outfit with its picture.
+type Piece struct {
+	Type    string
+	Picture []byte
+}
+
+// Outfit returns the garments with these ids, and the name their try-on is
+// stored under. It fails unless every one belongs to the user.
+func (s *Service) Outfit(ctx context.Context, user int64, ids []int64) ([]Piece, string, error) {
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	if len(ids) == 0 || len(ids) > len(Types) {
+		return nil, "", InvalidError("pilih satu sampai lima baju")
+	}
+	rows, err := s.db.Query(ctx, `SELECT type, image FROM items WHERE user_id = $1 AND id = ANY($2) ORDER BY id`, user, ids)
+	if err != nil {
+		return nil, "", err
+	}
+	pieces, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Piece])
+	if err != nil {
+		return nil, "", err
+	}
+	if len(pieces) != len(ids) {
+		return nil, "", ErrNotFound
+	}
+	name := make([]string, len(ids))
+	for n, id := range ids {
+		name[n] = strconv.FormatInt(id, 10)
+	}
+	return pieces, strings.Join(name, ","), nil
+}
+
+// FindTryOn returns the id of the picture already made for an outfit.
+func (s *Service) FindTryOn(ctx context.Context, user int64, outfit string) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(ctx, `SELECT id FROM tryons WHERE user_id = $1 AND outfit = $2`, user, outfit).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return id, err
+}
+
+// SaveTryOn keeps a generated picture, but only while the photo it was made
+// from is still the current one: deleting the photo must win over a slow call.
+func (s *Service) SaveTryOn(ctx context.Context, user, body int64, outfit string, picture []byte) (int64, error) {
+	jpg, err := images.Photo(ctx, picture, bodySide)
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT 1 FROM body_photos WHERE user_id = $1 AND id = $2 FOR SHARE`, user, body).Scan(&n); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `INSERT INTO tryons (user_id, outfit, image) VALUES ($1, $2, $3)
+			ON CONFLICT (user_id, outfit) DO UPDATE SET image = excluded.image RETURNING id`, user, outfit, jpg).Scan(&id)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return id, err
+}
+
+// TryOn returns one generated picture.
+func (s *Service) TryOn(ctx context.Context, user, id int64) ([]byte, error) {
+	return s.blob(ctx, `SELECT image FROM tryons WHERE id = $2 AND user_id = $1`, user, id)
+}
+
+func (s *Service) blob(ctx context.Context, query string, user, id int64) ([]byte, error) {
+	var b []byte
+	err := s.db.QueryRow(ctx, query, user, id).Scan(&b)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return b, err
+}
+
+func affected(tag pgconn.CommandTag, err error) error {
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
