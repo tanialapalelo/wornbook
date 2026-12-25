@@ -27,13 +27,15 @@ export function openUsual(room: Room) {
   function row(on: Day, saved: Saved | undefined) {
     const name = dayName(on), usually = room.usual[weekday(on)]!
     if (saved && saved.items.length + saved.gone.length) {
-      const go = el('button', { type: 'button', className: 'tautan', aria: { label: `Buka ${name}` }, onclick: () => { d.close(); void room.show(on) } }, 'Buka')
+      const go = el('button', { type: 'button', id: `atur-${on}`, className: 'tautan', aria: { label: `Buka ${name}` }, onclick: () => { d.close(); void room.show(on) } }, 'Buka')
       return el('div', { className: 'baris' }, el('span', {}, name, el('small', {}, `Outfit sudah ditempel${saved.occasion && known(saved.occasion) ? ` untuk ${nameOf(saved.occasion)}` : ''}`)), go)
     }
     let sure = saved?.occasion ?? usually // what the server has
-    const note = el('small')
+    let tries = 0
+    const note = el('small', { id: `biasa-${on}` })
     const tell = () => { note.textContent = known(pick.value) === known(usually) ? '' : `Biasanya ${nameOf(usually)}` }
     const pick = select<Purpose>(name, purposes(), known(sure), async p => {
+      const mine = ++tries, shown = view
       tell()
       try {
         await room.setDay(on, p)
@@ -41,27 +43,28 @@ export function openUsual(room: Room) {
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) { // saved on another device
           say(`${name} sudah punya outfit, jadi tidak diubah.`)
-          return void dates()
+          if (shown === view) void dates(on)
+          return
         }
-        if (pick.value === p) pick.value = known(sure)
+        if (mine === tries) pick.value = known(sure)
         tell()
         problem(e)
       }
     })
+    pick.id = `atur-${on}`
+    pick.setAttribute('aria-describedby', note.id)
     tell()
     return el('label', { className: 'baris' }, el('span', {}, name, note), pick)
   }
 
-  async function dates() {
+  /** Lists the dates; focus says where the keyboard goes on. */
+  async function dates(focus?: Day) {
     const mine = turnTo(0), first = monday(now), end = plus(first, weeks * 7 - 1)
     page.setAttribute('aria-busy', 'true')
     try {
       const saved = await room.plans(now, end)
       if (mine !== view) return
-      const more = el('button', { type: 'button', onclick: () => {
-        weeks++
-        void dates().then(() => page.querySelector<HTMLElement>('section:last-of-type select, section:last-of-type button')?.focus())
-      } }, 'Minggu berikutnya')
+      const more = el('button', { type: 'button', onclick: () => void dates(plus(first, 7 * weeks++)) }, 'Minggu berikutnya')
       page.replaceChildren(
         el('p', {}, 'Tiap tanggal bisa berbeda, misalnya Sabtu ini kantor dan Sabtu depan santai. Pilihan langsung tersimpan.'),
         el('div', { className: 'minggu' }, ...Array.from({ length: weeks }, (_, w) => {
@@ -70,15 +73,18 @@ export function openUsual(room: Room) {
             ...DAYS.map((_, n) => plus(week, n)).filter(on => on >= now).map(on => row(on, saved.get(on))))
         })),
         end < last ? el('div', { className: 'aksi' }, more) : '')
+      if (focus) document.getElementById(`atur-${focus}`)?.focus()
     } catch (e) {
       if (mine !== view) return
-      page.replaceChildren(el('p', {}, 'Tanggalnya belum bisa dimuat.'), el('div', { className: 'aksi' }, el('button', { type: 'button', onclick: () => void dates() }, 'Coba lagi')))
+      const again = el('button', { type: 'button', onclick: () => void dates(focus ?? now) }, 'Coba lagi')
+      page.replaceChildren(el('p', {}, 'Tanggalnya belum bisa dimuat.'), el('div', { className: 'aksi' }, again))
+      if (focus) again.focus()
       problem(e)
     } finally { if (mine === view) page.removeAttribute('aria-busy') }
   }
 
   function usual() {
-    turnTo(1)
+    const mine = turnTo(1)
     page.removeAttribute('aria-busy')
     const picks = DAYS.map((name, n) => select<Purpose>(name, purposes(), known(room.usual[n]!)))
     const save = el('button', { className: 'utama' }, 'Simpan')
@@ -88,7 +94,7 @@ export function openUsual(room: Room) {
       el('div', { className: 'aksi' }, save))
     form.onsubmit = e => {
       e.preventDefault()
-      void busy(save, 'Menyimpan…', async () => { await room.setUsual(picks.map(s => s.value)); d.close() })
+      void busy(save, 'Menyimpan…', async () => { await room.setUsual(picks.map(s => s.value)); if (mine === view) d.close() })
     }
     page.replaceChildren(form)
   }
