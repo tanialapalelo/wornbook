@@ -5,9 +5,10 @@ fitting room, and put together five outfits for the week. The interface is in
 Indonesian.
 
 - **Add clothes**: the background is removed in the browser, on your device.
-- **Fitting room**: drag the rails, tap to wear, swipe to change, pin what you
-  like and shuffle the rest. Clothes marked too small stay out of the way, and
-  what you wore least this week comes first.
+- **Fitting room**: what hangs in the middle is worn. Pull a rail or tap a piece
+  to change it, lock what you like and shuffle the rest. A lock belongs to that
+  one piece. Clothes marked too small stay out of the way, and what you wore
+  least this week comes first.
 - **Coba di saya** (optional): draws the outfit on your own photo with Google
   Gemini. Needs an API key and costs a few cents per picture.
 - **Automatic details** (optional): Claude names and sorts new clothes.
@@ -39,7 +40,7 @@ Turn on the commit check once: `git config core.hooksPath .githooks`.
 |---|---|
 | `cmd/server`, `internal/` | Go server: accounts, clothes, week plan, AI calls |
 | `internal/database/migrations` | The tables |
-| `web/src/scene.ts` | The 3D room |
+| `web/src/scene.ts` | The 3D wall with its rails |
 | `web/src/rules.ts` | What goes together, and the shuffle |
 | `web/src/cut.worker.ts`, `mask.ts` | Background removal |
 

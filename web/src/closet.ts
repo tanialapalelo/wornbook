@@ -68,7 +68,7 @@ export function openCloset(room: Room, logout: () => void) {
     const f = el('form', { className: 'satu' }, el('span', { className: 'foto' }, el('img', { src: imageURL(item.id), alt: item.name })),
       el('div', {}, form.node, el('div', { className: 'aksi' }, save,
         el('button', { type: 'button', onclick: () => { room.wear(item); d.close() } }, 'Pakai'),
-        el('button', { type: 'button', onclick: () => overview(item.id) }, 'Kembali')), remove))
+        el('button', { type: 'button', onclick: () => overview(item.id) }, 'Kembali'), remove)))
     f.onsubmit = e => {
       e.preventDefault()
       void busy(save, 'Menyimpan…', async () => { await room.update(item, form.read()); overview(item.id) })

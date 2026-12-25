@@ -1,3 +1,5 @@
+import { icon } from './icons'
+
 type Props<K extends keyof HTMLElementTagNameMap> = Partial<Omit<HTMLElementTagNameMap[K], 'style'>> & { aria?: Record<string, string> }
 
 /** Builds an element. Text always goes in as text, never as HTML. */
@@ -19,7 +21,7 @@ export function select<T extends string>(label: string, options: readonly (reado
 
 /** A modal window with a title and a way out. Closing it removes it. */
 export function dialog(title: string, body: Node, onClose: () => void = () => {}) {
-  const close = el('button', { type: 'button', className: 'tautan' }, 'Tutup')
+  const close = el('button', { type: 'button', className: 'panah', aria: { label: 'Tutup' } }, icon('close'))
   const d = el('dialog', { aria: { label: title } }, el('header', {}, el('h1', {}, title), close), body)
   close.onclick = () => d.close()
   d.onclose = () => { d.remove(); onClose() }
