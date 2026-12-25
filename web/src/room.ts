@@ -89,6 +89,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     items: firstItems, week: firstWeek, outfit: {},
     async reload() {
       ;[room.items, room.week] = await Promise.all([api.items(), api.week()])
+      occasionGone()
       room.outfit = toOutfit(Object.values(room.outfit).map(i => i.id), room.items)
       if (done ? !weekReady() : !isComplete(room.outfit)) start()
       draw()
@@ -98,30 +99,35 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       await api.update(item.id, { name, type, color, occasions, fit })
       const next = { ...item, name, type, color, occasions, fit }
       room.items = room.items.map(i => (i.id === item.id ? next : i))
+      const gone = occasionGone()
       if (room.outfit[item.type]?.id === item.id) {
         delete room.outfit[item.type]
         if (fit !== 'sempit') room.outfit = putOn(room.outfit, next)
         else say(`${name} ditandai sempit, jadi tidak ditawarkan lagi. Ada di Semua baju.`)
         room.outfit = fill(room.outfit, room.items, before, occasion)
       }
+      if (gone && !done && !isComplete(room.outfit)) mixUp()
       draw()
     },
     async remove(item) {
       await api.remove(item.id)
       room.items = room.items.filter(i => i.id !== item.id)
+      const gone = occasionGone()
       room.week = room.week.map(ids => ids.filter(id => id !== item.id))
       if (room.outfit[item.type]?.id === item.id) {
         delete room.outfit[item.type]
         room.outfit = fill(room.outfit, room.items, before, occasion)
       }
       if (done && !weekReady()) start()
+      else if (gone && !done && room.items.length && !isComplete(room.outfit)) mixUp()
       draw()
     },
     async setOccasion(name, ids) {
       await api.setOccasion(name, ids)
       room.items = room.items.map(i => ({ ...i, occasions: [...i.occasions.filter(o => o !== name), ...(ids.includes(i.id) ? [name] : [])] }))
       room.outfit = toOutfit(Object.values(room.outfit).map(i => i.id), room.items)
-      choose(ids.length ? name : occasion === name ? '' : occasion)
+      if (!ids.length && occasion !== name) draw() // another occasion went: the outfit stays
+      else choose(ids.length ? name : '')
     },
     wear(item) {
       if (done) room.outfit = outfitOf(day)
@@ -140,6 +146,13 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const choice = () => room.items.filter(i => room.outfit[i.type]?.id === i.id || (suits(i, occasion) && !(i.type === 'terusan' && locked('bawahan'))))
   /** A row stays as it is when its piece is locked, or when a locked dress takes its place. */
   const stuck = (slot: (typeof SLOTS)[number]) => slot.kinds.some(locked) || (slot.name === 'bawahan' && locked('terusan'))
+
+  /** Back to "Semua" when the last garment of the chosen occasion went. */
+  function occasionGone() {
+    if (!occasion || occasionsOf(room.items).includes(occasion)) return false
+    occasion = ''
+    return true
+  }
 
   function mixUp() {
     before = { ...before, ...room.outfit }
@@ -262,7 +275,6 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
         planned ? picture(o) : el('span', { className: 'susunan' }, icon('hanger')), name.slice(0, 3))
     }))
     const known = occasionsOf(items), scrolled = chips.scrollLeft
-    if (occasion && !known.includes(occasion)) occasion = ''
     chips.replaceChildren(...['', ...known].map(o => el('button', {
       type: 'button', id: `acara-${o}`, aria: { pressed: String(o === occasion) }, onclick: () => choose(o),
     }, o ? label(o) : 'Semua')))

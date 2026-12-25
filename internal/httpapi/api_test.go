@@ -246,6 +246,12 @@ func TestOwnOccasions(t *testing.T) {
 	}
 	set(400, "satu lagi", top)
 	set(204, "acara 3", top, skirt)
+	edit := `{"name":"Rok","type":"bawahan","color":"","occasions":[%q],"fit":"muat"}`
+	a.want(400, "PUT", fmt.Sprintf("/api/items/%d", skirt), fmt.Sprintf(edit, "satu lagi"))
+	if w := a.upload(`{"name":"Topi","type":"luaran","occasions":["satu lagi"],"fit":"muat"}`, pic()); w.Code != 400 {
+		t.Errorf("a new garment passed the limit of occasions: %d", w.Code)
+	}
+	a.want(204, "PUT", fmt.Sprintf("/api/items/%d", skirt), fmt.Sprintf(edit, "acara 4"))
 }
 
 func TestItemsAndWeek(t *testing.T) {

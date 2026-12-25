@@ -165,6 +165,9 @@ func (s *Service) Add(ctx context.Context, user int64, d Details, picture []byte
 		if err := room(ctx, tx, user, 1); err != nil {
 			return err
 		}
+		if err := mayUse(ctx, tx, user, d.Occasions...); err != nil {
+			return err
+		}
 		out, err = insert(ctx, tx, user, d, false, png, w, h)
 		return err
 	})
@@ -259,9 +262,32 @@ func (s *Service) Update(ctx context.Context, user, id int64, d Details) error {
 	if err := d.clean(); err != nil {
 		return err
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE items SET name = $3, type = $4, color = $5, occasions = $6, fit = $7
-		WHERE id = $2 AND user_id = $1`, user, id, d.Name, d.Type, d.Color, d.Occasions, d.Fit)
-	return affected(tag, err)
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := mayUse(ctx, tx, user, d.Occasions...); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE items SET name = $3, type = $4, color = $5, occasions = $6, fit = $7
+			WHERE id = $2 AND user_id = $1`, user, id, d.Name, d.Type, d.Color, d.Occasions, d.Fit)
+		return affected(tag, err)
+	})
+}
+
+// mayUse checks that new occasions still fit in the account. It locks the
+// user's row, so two requests at once cannot both take the last place.
+func mayUse(ctx context.Context, tx pgx.Tx, user int64, names ...string) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, user); err != nil {
+		return err
+	}
+	var have, added int
+	if err := tx.QueryRow(ctx, `WITH have AS (SELECT DISTINCT unnest(occasions) AS o FROM items WHERE user_id = $1)
+		SELECT (SELECT count(*) FROM have), (SELECT count(*) FROM unnest($2::text[]) n WHERE n NOT IN (SELECT o FROM have))`,
+		user, append([]string{}, names...)).Scan(&have, &added); err != nil {
+		return err
+	}
+	if added > 0 && have+added > maxOccasions {
+		return errOccasions
+	}
+	return nil
 }
 
 // SetOccasion makes exactly these garments suit an occasion. An occasion
@@ -275,16 +301,17 @@ func (s *Service) SetOccasion(ctx context.Context, user int64, name string, ids 
 		return InvalidError("terlalu banyak baju")
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var others int
-		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT o) FROM items, unnest(occasions) o WHERE user_id = $1 AND o <> $2`,
-			user, name).Scan(&others); err != nil {
-			return err
-		}
-		if len(ids) > 0 && others >= maxOccasions {
-			return errOccasions
+		if len(ids) > 0 {
+			if err := mayUse(ctx, tx, user, name); err != nil {
+				return err
+			}
 		}
 		_, err := tx.Exec(ctx, `UPDATE items SET occasions = CASE WHEN id = ANY($3) THEN array_append(occasions, $2) ELSE array_remove(occasions, $2) END
 			WHERE user_id = $1 AND (id = ANY($3)) <> ($2 = ANY(occasions))`, user, name, append([]int64{}, ids...))
+		// The samples can bring an account past the limit, and then one garment too.
+		if pg := (*pgconn.PgError)(nil); errors.As(err, &pg) && pg.ConstraintName == "items_occasions_check" {
+			return errOccasions
+		}
 		return err
 	})
 }

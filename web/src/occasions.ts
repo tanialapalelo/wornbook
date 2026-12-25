@@ -1,11 +1,12 @@
 import type { Occasion } from './api'
 import { imageURL } from './api'
-import { busy, dialog, el, problem } from './dom'
+import { busy, dialog, el, problem, say } from './dom'
 import { icon } from './icons'
 import type { Room } from './room'
 import { label, OCCASIONS, occasionsOf } from './rules'
 
 const IDEAS = ['olahraga', 'liburan', 'ibadah', 'pesta', 'di rumah']
+const MAX = 12 // as on the server
 
 /** Making occasions, and choosing which clothes suit one. */
 export function openOccasions(room: Room) {
@@ -30,6 +31,9 @@ export function openOccasions(room: Room) {
   }
 
   function pick(o: Occasion) {
+    const used = new Set(room.items.flatMap(i => i.occasions))
+    if (o === 'semua') return say('"Semua" sudah dipakai, pilih nama lain.')
+    if (!used.has(o) && used.size >= MAX) return say(`Paling banyak ${MAX} acara. Hapus satu dulu.`)
     const known = occasionsOf(room.items).includes(o)
     const chosen = new Set(room.items.filter(i => i.occasions.includes(o)).map(i => i.id))
     const save = el('button', { type: 'button', className: 'utama' })
@@ -47,7 +51,8 @@ export function openOccasions(room: Room) {
       remove.textContent = 'Yakin hapus? Bajunya tetap ada. Tekan sekali lagi'
     }
     const own = known && !(OCCASIONS as readonly string[]).includes(o)
-    body.replaceChildren(el('p', {}, `Tekan baju yang cocok untuk ${o}.`),
+    const intro = el('p', { tabIndex: -1 }, `Tekan baju yang cocok untuk ${o}.`)
+    body.replaceChildren(intro,
       el('div', { className: 'rak' }, ...room.items.map(i => {
         const b = el('button', { type: 'button', aria: { pressed: String(chosen.has(i.id)) } },
           el('span', { className: 'foto' }, el('img', { src: imageURL(i.id), alt: '', loading: 'lazy' }), icon('check')),
@@ -61,6 +66,7 @@ export function openOccasions(room: Room) {
       })),
       el('div', { className: 'aksi tetap' }, save, el('button', { type: 'button', onclick: menu }, 'Kembali'), own && remove))
     count()
+    intro.focus()
     body.scrollTop = 0
   }
   menu()
