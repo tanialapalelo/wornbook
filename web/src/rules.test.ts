@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Item, Kind } from './api'
-import { isComplete, putOn, shuffle, toOutfit, useCount } from './rules'
+import { fill, isComplete, putOn, shuffle, toOutfit, useCount, occasionsOf } from './rules'
 
 let id = 0
 const item = (type: Kind, more: Partial<Item> = {}): Item =>
@@ -51,4 +51,24 @@ test('what was worn least comes first', () => {
 
 test('an empty wardrobe gives an empty outfit', () => {
   expect(shuffle([], {}, {}, '', new Map())).toEqual({})
+})
+
+test('changing a dress for a skirt brings a top along', () => {
+  const o = fill(putOn({ terusan: dress }, skirt), all, { atasan: tops[1] }, 'kantor')
+  expect(o).toEqual({ atasan: tops[1], bawahan: skirt })
+  expect(fill({ bawahan: skirt }, all, {}, 'kantor').atasan).toBe(tops[0])
+  expect(fill({ bawahan: skirt }, [skirt], {}, 'kantor')).toEqual({ bawahan: skirt })
+  expect(fill({ terusan: dress }, all, {}, 'kantor')).toEqual({ terusan: dress })
+})
+
+test('a dress worn this week waits while there are tops left', () => {
+  for (const r of [0, 0.3, 0.6, 0.99]) {
+    expect(shuffle(all, {}, {}, 'kantor', new Map([[dress.id, 1]]), () => r).terusan).toBeUndefined()
+  }
+})
+
+test('own occasions come after the first three and leave with their last garment', () => {
+  const own = item('atasan', { occasions: ['santai', 'olahraga', 'arisan'] })
+  expect(occasionsOf([own, dress])).toEqual(['kantor', 'santai', 'kondangan', 'arisan', 'olahraga'])
+  expect(occasionsOf([dress])).toEqual(['kantor', 'santai', 'kondangan'])
 })

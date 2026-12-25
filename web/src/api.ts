@@ -1,5 +1,6 @@
 export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu'
-export type Occasion = 'kantor' | 'santai' | 'kondangan'
+/** Free text in lower case, such as "kantor" or "olahraga". */
+export type Occasion = string
 export type Fit = 'muat' | 'sempit' | 'longgar'
 
 export interface Details {
@@ -65,6 +66,7 @@ export const api = {
     return (await send('POST', '/items', form)).json() as Promise<Item>
   },
   update: (id: number, details: Details) => run('PUT', `/items/${id}`, details),
+  setOccasion: (name: Occasion, items: number[]) => run('PUT', '/occasions', { name, items }),
   remove: (id: number) => run('DELETE', `/items/${id}`),
   addSamples: () => run('POST', '/samples'),
   removeSamples: () => run('DELETE', '/samples'),

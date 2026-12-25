@@ -10,3 +10,6 @@
 - **Sample clothes (`internal/samples/*.png`)**, cut out from photos in
   [alexeygrigorev/clothing-dataset](https://github.com/alexeygrigorev/clothing-dataset),
   CC0 1.0. `internal/samples/samples.json` has the original ids.
+- **Icons (`web/src/icons.ts`)**, all but the hanger, from
+  [Lucide](https://github.com/lucide-icons/lucide), ISC License
+  ([licenses/lucide.txt](licenses/lucide.txt)).

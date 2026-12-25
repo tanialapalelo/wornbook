@@ -1,7 +1,9 @@
 import './style.css'
 import { api, whenExpired, type Session } from './api'
 import { busy, el, problem } from './dom'
+import { icon } from './icons'
 import { openRoom } from './room'
+import wall from './wall.jpg'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 let leave = () => {}
@@ -24,8 +26,9 @@ function welcome(isNew = false) {
   const code = el('input', { type: 'text', name: 'code', autocomplete: 'off', required: true })
   const go = el('button', { className: 'utama' }, isNew ? 'Buat akun' : 'Masuk')
   const form = el('form', { className: 'masuk' },
-    el('h1', {}, 'Lemari'),
-    el('p', {}, 'Lihat isi lemari Anda dan siapkan outfit Senin sampai Jumat.'),
+    el('b', { className: 'merek' }, icon('hanger'), 'Lemari'),
+    el('h1', {}, isNew ? 'Buat lemari Anda' : 'Besok pakai baju apa?'),
+    el('p', {}, 'Foto baju Anda sekali, lalu siapkan outfit Senin sampai Jumat dari situ.'),
     el('label', {}, 'Email', email),
     el('label', {}, 'Kata sandi', password, isNew && el('small', {}, 'Paling sedikit 10 karakter')),
     isNew && el('label', {}, 'Kode undangan', code),
@@ -35,7 +38,7 @@ function welcome(isNew = false) {
     e.preventDefault()
     void busy(go, 'Sebentar…', async () => enter(await (isNew ? api.signUp(email.value, password.value, code.value) : api.login(email.value, password.value))))
   }
-  app.replaceChildren(form)
+  app.replaceChildren(el('div', { className: 'depan' }, el('img', { src: wall, alt: '' }), form))
   email.focus()
 }
 

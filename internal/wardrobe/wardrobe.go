@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -32,9 +33,13 @@ const (
 	bodySide = 1280
 	maxName  = 60
 	maxColor = 30
+
+	maxOccasion  = 24
+	maxOccasions = 12
 )
 
-// The values the database accepts.
+// The values the database accepts. Occasions are only where everyone starts:
+// more can be made, see SetOccasion.
 var (
 	Types     = []string{"atasan", "bawahan", "terusan", "luaran", "sepatu"}
 	Occasions = []string{"kantor", "santai", "kondangan"}
@@ -95,13 +100,37 @@ func (d *Details) clean() error {
 		return InvalidError("ukuran tidak dikenal")
 	}
 	chosen := []string{}
-	for _, o := range Occasions {
-		if slices.Contains(d.Occasions, o) {
+	for _, o := range d.Occasions {
+		o, err := cleanOccasion(o)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(chosen, o) {
 			chosen = append(chosen, o)
 		}
 	}
+	if len(chosen) > maxOccasions {
+		return errOccasions
+	}
 	d.Occasions = chosen
 	return nil
+}
+
+const errOccasions = InvalidError("paling banyak 12 acara")
+
+// cleanOccasion writes a name one way, so "Olahraga " and "olahraga" are one.
+func cleanOccasion(name string) (string, error) {
+	name = strings.ToLower(strings.Join(strings.Fields(name), " "))
+	odd := func(r rune) bool { return r == utf8.RuneError || !unicode.IsPrint(r) }
+	switch n := utf8.RuneCountInString(name); {
+	case n == 0 || n > maxOccasion:
+		return "", InvalidError("nama acara harus 1 sampai 24 huruf")
+	case strings.ContainsFunc(name, odd):
+		return "", InvalidError("nama acara berisi huruf yang tidak dikenal")
+	case name == "semua":
+		return "", InvalidError("\"Semua\" sudah dipakai, pilih nama lain")
+	}
+	return name, nil
 }
 
 // Items lists a wardrobe, oldest first.
@@ -134,6 +163,9 @@ func (s *Service) Add(ctx context.Context, user int64, d Details, picture []byte
 	var out Item
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := room(ctx, tx, user, 1); err != nil {
+			return err
+		}
+		if err := mayUse(ctx, tx, user, d.Occasions...); err != nil {
 			return err
 		}
 		out, err = insert(ctx, tx, user, d, false, png, w, h)
@@ -230,9 +262,58 @@ func (s *Service) Update(ctx context.Context, user, id int64, d Details) error {
 	if err := d.clean(); err != nil {
 		return err
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE items SET name = $3, type = $4, color = $5, occasions = $6, fit = $7
-		WHERE id = $2 AND user_id = $1`, user, id, d.Name, d.Type, d.Color, d.Occasions, d.Fit)
-	return affected(tag, err)
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := mayUse(ctx, tx, user, d.Occasions...); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE items SET name = $3, type = $4, color = $5, occasions = $6, fit = $7
+			WHERE id = $2 AND user_id = $1`, user, id, d.Name, d.Type, d.Color, d.Occasions, d.Fit)
+		return affected(tag, err)
+	})
+}
+
+// mayUse checks that new occasions still fit in the account. It locks the
+// user's row, so two requests at once cannot both take the last place.
+func mayUse(ctx context.Context, tx pgx.Tx, user int64, names ...string) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, user); err != nil {
+		return err
+	}
+	var have, added int
+	if err := tx.QueryRow(ctx, `WITH have AS (SELECT DISTINCT unnest(occasions) AS o FROM items WHERE user_id = $1)
+		SELECT (SELECT count(*) FROM have), (SELECT count(*) FROM unnest($2::text[]) n WHERE n NOT IN (SELECT o FROM have))`,
+		user, append([]string{}, names...)).Scan(&have, &added); err != nil {
+		return err
+	}
+	if added > 0 && have+added > maxOccasions {
+		return errOccasions
+	}
+	return nil
+}
+
+// SetOccasion makes exactly these garments suit an occasion. An occasion
+// exists as long as something suits it, so an empty list removes it.
+func (s *Service) SetOccasion(ctx context.Context, user int64, name string, ids []int64) error {
+	name, err := cleanOccasion(name)
+	if err != nil {
+		return err
+	}
+	if len(ids) > MaxItems {
+		return InvalidError("terlalu banyak baju")
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if len(ids) > 0 {
+			if err := mayUse(ctx, tx, user, name); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `UPDATE items SET occasions = CASE WHEN id = ANY($3) THEN array_append(occasions, $2) ELSE array_remove(occasions, $2) END
+			WHERE user_id = $1 AND (id = ANY($3)) <> ($2 = ANY(occasions))`, user, name, append([]int64{}, ids...))
+		// The samples can bring an account past the limit, and then one garment too.
+		if pg := (*pgconn.PgError)(nil); errors.As(err, &pg) && pg.ConstraintName == "items_occasions_check" {
+			return errOccasions
+		}
+		return err
+	})
 }
 
 // Delete removes one garment, also from the week plan, and the try-ons that

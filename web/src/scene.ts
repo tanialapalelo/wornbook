@@ -1,5 +1,6 @@
-// The fitting room in 3D: the outfit hangs large in the middle, everything
-// else waits on two rails and a row of shoes at the side.
+// The wall in 3D: two rails and the floor. What hangs in the middle of a rail
+// is worn, the rest waits to its left and right. Pulling a rail along changes
+// the piece in the middle.
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { imageURL, type Item, type Kind } from './api'
@@ -8,18 +9,27 @@ import { play } from './sound'
 
 type Row = 'atas' | 'bawah' | 'lantai'
 const ROWS: Row[] = ['atas', 'bawah', 'lantai']
-const rowOf = (k: Kind): Row => (k === 'bawahan' ? 'bawah' : k === 'sepatu' ? 'lantai' : 'atas')
+/** Coats hang behind the outfit and are changed from the list only. */
+export const rowOf = (k: Kind): Row | undefined =>
+  k === 'bawahan' ? 'bawah' : k === 'sepatu' ? 'lantai' : k === 'luaran' ? undefined : 'atas'
 
 /** Real-life size of each kind in metres: height, and the widest it may get. */
 const SIZE: Record<Kind, [h: number, w: number]> = {
-  atasan: [0.74, 0.72], luaran: [0.82, 0.72], bawahan: [0.9, 0.62], terusan: [1.22, 0.74], sepatu: [0.24, 0.3],
+  atasan: [0.74, 0.72], luaran: [0.82, 0.72], bawahan: [0.9, 0.62], terusan: [1.22, 0.74], sepatu: [0.24, 0.32],
 }
-const RAIL_Y = { atas: 1.66, bawah: 0.84, lantai: 0 }
-const SCALE = { atas: 0.64, bawah: 0.64, lantai: 0.72 }
-const STEP_X = 0.125, STEP_Z = -0.21, FRONT_Z = 0.35
-const TOP = 1.7
-/** How many clothes a rail shows at once, and how many pictures stay loaded. */
-const SHOWN = 10, LOADED = 40
+const TOP = 1.72, LOW = 1.0
+/** For each row: height, first and next distance from the middle, size and turn of what waits. */
+const LINE = {
+  atas: { y: TOP, first: 0.56, next: 0.17, scale: 0.7, turn: -0.95 },
+  bawah: { y: LOW, first: 0.5, next: 0.17, scale: 0.7, turn: -0.95 },
+  lantai: { y: 0, first: 0.44, next: 0.34, scale: 0.85, turn: -0.2 },
+}
+const WALL = -0.2
+const WALL_COLOR = '#93a488', BOARD_COLOR = '#e9ebe0', FLOOR_COLOR = '#b08d68'
+/** How much of the wall is in view, in metres from top to bottom. */
+const VIEW = 2.12
+/** How many pictures stay loaded. */
+const LOADED = 40
 
 interface Garment {
   item: Item
@@ -31,30 +41,39 @@ interface Garment {
   angle: number
   speed: number
   slot: number
-  pull: number
   picture?: ImageBitmap | 'loading'
   seen: number
 }
-interface Rail { at: number; to: number; list: Garment[]; settle?: ReturnType<typeof setTimeout> }
+interface Rail {
+  at: number // which place of the list is in the middle; moves smoothly
+  to: number
+  away: number // 0 with neighbours in view, 1 when the rail is locked
+  open: number // 1 when nothing is worn from this rail and its middle is free
+  fast: boolean
+  list: Garment[]
+}
 
 export interface SceneEvents {
   wear(item: Item): void
-  swipe(kind: Kind, direction: 1 | -1): void
-  takeOff(kind: Kind): void
+  /** The coat was pulled aside. */
+  coat(direction: 1 | -1): void
 }
 
 export class Scene {
   private renderer: T.WebGLRenderer
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(22, 1, 0.1, 30)
-  private rack = new T.Group()
-  private wires: T.Group[]
   private steel = new T.MeshStandardMaterial({ color: '#c4c7c9', metalness: 1, roughness: 0.24 })
-  private wood = new T.MeshStandardMaterial({ color: '#b98a5c', roughness: 0.5 })
+  private wood = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, map: grain() })
+  private rings = {} as Record<Row, T.Group>
   private garments = new Map<number, Garment>()
-  private rails: Record<Row, Rail> = { atas: { at: 0, to: 0, list: [] }, bawah: { at: 0, to: 0, list: [] }, lantai: { at: 0, to: 0, list: [] } }
+  private rails = Object.fromEntries(ROWS.map(r => [r, { at: 0, to: 0, away: 0, open: 0, fast: false, list: [] }])) as unknown as Record<Row, Rail>
+  private locked: ReadonlySet<Kind> = new Set()
+  private spinning = false
   private outfit: Outfit = {}
-  private centre = 0
+  private half = 1 // half the width in view, in metres
+  private pull = 0
+  private pulling = false
   private awake = 0
   private last = performance.now()
   private frameId = 0
@@ -67,20 +86,7 @@ export class Scene {
     r.shadowMap.enabled = true
     r.shadowMap.type = T.PCFShadowMap
     r.toneMapping = T.NeutralToneMapping
-    this.studio()
-    this.scene.add(this.rack)
-    for (const y of [RAIL_Y.atas, RAIL_Y.bawah]) {
-      this.rod([-1.6 * STEP_X, y, FRONT_Z - 1.6 * STEP_Z], [8 * STEP_X, y, FRONT_Z + 8 * STEP_Z], 0.011, this.rack)
-    }
-    for (const k of [1.2, 6.5]) {
-      this.rod([k * STEP_X, RAIL_Y.bawah, FRONT_Z + k * STEP_Z], [k * STEP_X, 4, FRONT_Z + k * STEP_Z], 0.006, this.rack)
-    }
-    this.wires = [-0.09, 0.02].map(z => {
-      const g = new T.Group()
-      this.rod([0, TOP + 0.028, z], [0, 4, z], 0.0028, g)
-      this.scene.add(g)
-      return g
-    })
+    this.room()
     this.touch()
     this.watch = new ResizeObserver(() => this.resize())
     this.watch.observe(canvas.parentElement!)
@@ -98,8 +104,8 @@ export class Scene {
     this.frameId = requestAnimationFrame(frame)
   }
 
-  /** Shows this outfit, and these clothes on the rails. */
-  show(all: Item[], outfit: Outfit, onRail: Item[]) {
+  /** Shows this outfit, with these clothes to choose from on the rails. */
+  show(all: Item[], outfit: Outfit, choice: Item[], locked: ReadonlySet<Kind>) {
     const ids = new Set(all.map(i => i.id))
     for (const [id, g] of this.garments) if (!ids.has(id)) this.drop(g)
     for (const item of all) {
@@ -111,16 +117,40 @@ export class Scene {
       }
     }
     this.outfit = { ...outfit }
+    this.locked = locked
     for (const row of ROWS) {
-      this.rails[row].list = onRail.filter(i => rowOf(i.type) === row && outfit[i.type]?.id !== i.id).map(i => this.garments.get(i.id)!)
+      const r = this.rails[row]
+      const list = choice.filter(i => rowOf(i.type) === row).sort((a, b) => Number(a.type === 'terusan') - Number(b.type === 'terusan'))
+      const same = list.length === r.list.length && list.every((i, k) => r.list[k]!.item.id === i.id)
+      r.list = list.map(i => this.garments.get(i.id)!)
+      const n = r.list.length
+      if (!n) continue
+      if (!same) r.at = r.to = Math.max(0, r.list.findIndex(g => this.worn(g)))
+      this.home(r, this.spinning && !this.fixed(row) ? r.at + Math.max(n, 5) : r.to)
+      r.fast = !this.spinning
     }
+    this.spinning = false
     this.wake()
   }
 
-  spin() {
-    for (const row of ROWS) this.rails[row].to += 2 + Math.floor(Math.random() * 2)
-    this.wake()
+  /** Brings what is worn to the middle, by the turn nearest to this place. */
+  private home(r: Rail, from: number) {
+    const n = r.list.length, k = r.list.findIndex(g => this.worn(g))
+    // Nothing worn from this rail: the middle stays open between two places.
+    const place = k >= 0 ? k : Math.floor(from) + 0.5
+    r.to = place + n * Math.round((from - place) / n)
   }
+
+  /** What hangs next to the middle of the rail for this kind. */
+  beside(kind: Kind, direction: 1 | -1): Item | undefined {
+    const row = rowOf(kind), r = row && this.rails[row]
+    if (!r?.list.length) return
+    const n = r.list.length, k = direction > 0 ? Math.floor(r.to) + 1 : Math.ceil(r.to) - 1
+    return r.list[((k % n) + n) % n]!.item
+  }
+
+  /** The next show() lets every rail that is not locked run round first. */
+  spin() { this.spinning = true }
 
   /**
    * Draws for a few seconds of movement; after that the room rests and costs
@@ -133,6 +163,7 @@ export class Scene {
     this.watch.disconnect()
     this.stop.abort()
     for (const g of [...this.garments.values()]) this.drop(g)
+    this.scene.environment?.dispose()
     this.renderer.dispose()
   }
 
@@ -150,53 +181,66 @@ export class Scene {
 
   // ---------- building ----------
 
-  /** A paper backdrop that curves into the floor, and one big soft light. */
-  private studio() {
+  /** A painted wall with a skirting board, a floor, and two wooden rails. */
+  private room() {
     const { scene } = this
-    scene.background = new T.Color('#d5d7d8')
+    scene.background = new T.Color('#b8c6a3')
     const pmrem = new T.PMREMGenerator(this.renderer)
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environmentIntensity = 0.5
+    scene.environmentIntensity = 0.45
     pmrem.dispose()
 
-    const profile: [number, number][] = [[6, 0]]
-    for (let i = 0; i <= 24; i++) {
-      const a = i / 24 * Math.PI / 2
-      profile.push([-1.3 - 0.9 * Math.sin(a), 0.9 - 0.9 * Math.cos(a)])
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, material: T.Material) => {
+      const m = new T.Mesh(new T.BoxGeometry(w, h, d), material)
+      m.position.set(x, y, z)
+      m.castShadow = m.receiveShadow = true
+      scene.add(m)
+      return m
     }
-    profile.push([-2.2, 7])
-    const points: number[] = [], faces: number[] = []
-    profile.forEach(([z, y], i) => {
-      points.push(-9, y, z, 9, y, z)
-      const a = i * 2 - 2
-      if (i) faces.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
-    })
-    const paper = new T.BufferGeometry()
-    paper.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-    paper.setIndex(faces)
-    paper.computeVertexNormals()
-    const wall = new T.Mesh(paper, new T.MeshStandardMaterial({ color: '#a9adb0', roughness: 1, side: T.DoubleSide }))
-    wall.receiveShadow = true
+    const paint = (color: string, roughness = 0.95) => new T.MeshStandardMaterial({ color, roughness })
+    box(14, 6, 0.1, 0, 3, WALL - 0.05, paint(WALL_COLOR)).castShadow = false
+    box(14, 0.11, 0.02, 0, 0.055, WALL + 0.01, paint(BOARD_COLOR, 0.6))
+    box(14, 0.1, 6, 0, -0.05, WALL + 3, paint(FLOOR_COLOR, 0.8)).castShadow = false
 
-    const lamp = new T.DirectionalLight('#fff8ef', 2.3)
-    lamp.position.set(-2.6, 3.6, 4.4)
-    lamp.target.position.set(0, 0.8, 0)
+    for (const y of [TOP, LOW]) {
+      this.rod([-7, y, 0], [7, y, 0], 0.014, this.wood)
+      for (const x of [-3, -1.5, 1.5, 3]) this.rod([x, y, WALL], [x, y, 0.004], 0.009, this.steel)
+    }
+    const red = new T.MeshStandardMaterial({ color: '#d2452d', roughness: 0.45 })
+    for (const row of ROWS) {
+      // Two rings hold the hanger in its place on the rail: this piece is locked.
+      const pair = this.rings[row] = new T.Group()
+      for (const x of [-0.05, 0.05]) {
+        const ring = new T.Mesh(new T.TorusGeometry(0.024, 0.01, 12, 40), red)
+        ring.position.x = x
+        ring.rotation.y = Math.PI / 2 - 0.45
+        ring.castShadow = true
+        pair.add(ring)
+      }
+      pair.visible = false
+      scene.add(pair)
+    }
+
+    const lamp = new T.DirectionalLight('#fff4e2', 2.5)
+    lamp.position.set(-1.5, 3.6, 5.2)
+    lamp.target.position.set(0, 0.9, 0)
     lamp.castShadow = true
     lamp.shadow.mapSize.set(2048, 2048)
     lamp.shadow.bias = -0.0005
     lamp.shadow.normalBias = 0.01
     lamp.shadow.radius = 9
-    Object.assign(lamp.shadow.camera, { left: -2.6, right: 2.6, top: 2.2, bottom: -2, near: 0.5, far: 12 })
-    scene.add(wall, lamp, lamp.target, new T.HemisphereLight('#ffffff', '#c9c6c2', 0.9))
+    lamp.shadow.intensity = 0.6
+    Object.assign(lamp.shadow.camera, { left: -2.6, right: 2.6, top: 2, bottom: -2, near: 0.5, far: 12 })
+    scene.add(lamp, lamp.target, new T.HemisphereLight('#ffffff', '#d8cfc0', 1.0))
   }
 
-  private rod(from: [number, number, number], to: [number, number, number], r: number, parent: T.Object3D) {
+  private rod(from: [number, number, number], to: [number, number, number], r: number, material: T.Material) {
     const a = new T.Vector3(...from), b = new T.Vector3(...to)
-    const m = new T.Mesh(new T.CylinderGeometry(r, r, a.distanceTo(b), 16), this.steel)
+    const m = new T.Mesh(new T.CylinderGeometry(r, r, a.distanceTo(b), 16), material)
     m.position.copy(a).lerp(b, 0.5)
     m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.sub(a).normalize())
     m.castShadow = true
-    parent.add(m)
+    this.scene.add(m)
   }
 
   private hanger(kind: Kind, w: number) {
@@ -216,7 +260,7 @@ export class Scene {
         g.add(clip)
       }
     } else {
-      tube([[-w * 0.29, -0.112, -0.006], [-w * 0.17, -0.078, -0.006], [0, -0.05, -0.006], [w * 0.17, -0.078, -0.006], [w * 0.29, -0.112, -0.006]], 0.009, this.wood)
+      tube([[-w * 0.24, -0.108, -0.006], [-w * 0.17, -0.078, -0.006], [0, -0.05, -0.006], [w * 0.17, -0.078, -0.006], [w * 0.24, -0.108, -0.006]], 0.0085, this.wood)
     }
     return g
   }
@@ -241,7 +285,7 @@ export class Scene {
     root.add(swing)
     root.visible = false
     this.scene.add(root)
-    const g: Garment = { item, root, swing, hook, mesh, h, angle: 0, speed: 0, slot: 0, pull: 0, seen: 0 }
+    const g: Garment = { item, root, swing, hook, mesh, h, angle: 0, speed: 0, slot: 0, seen: 0 }
     mesh.userData.garment = g
     return g
   }
@@ -313,56 +357,88 @@ export class Scene {
       const hit = hits.find(solid) ?? hits.find(h => this.worn(garmentOf(h)))
       return hit && garmentOf(hit)
     }
-    const rowAt = (y: number): Row => (y < 0.5 ? 'atas' : y < 0.86 ? 'bawah' : 'lantai')
+    const rowAt = (y: number): Row => {
+      // The edges between rows, as heights in the room.
+      const height = this.camera.position.y + VIEW * (0.5 - y)
+      return height > LOW + 0.02 ? 'atas' : height > 0.26 ? 'bawah' : 'lantai'
+    }
 
-    let drag: { x: number; y: number; far: number; start: number; garment?: Garment; row?: Row } | undefined
+    let drag: { id: number; x: number; far: number; start: number; garment?: Garment; row?: Row } | undefined
     const opt = { signal: this.stop.signal }
     canvas.addEventListener('pointerdown', e => {
-      if (drag) return
+      if (drag || !e.isPrimary || e.button !== 0) return
       canvas.setPointerCapture(e.pointerId)
-      const p = place(e), garment = under(e)
-      const row = garment ? (this.worn(garment) ? undefined : rowOf(garment.item.type)) : p.x > 0.6 ? rowAt(p.y) : undefined
-      drag = { x: e.clientX, y: e.clientY, far: 0, start: row ? this.rails[row].to : 0, garment, row }
+      const garment = under(e), coat = garment?.item.type === 'luaran'
+      const row = coat ? undefined : garment ? rowOf(garment.item.type) : rowAt(place(e).y)
+      drag = { id: e.pointerId, x: e.clientX, far: 0, start: row ? this.rails[row].to : 0, garment, row }
       this.wake()
     }, opt)
     canvas.addEventListener('pointermove', e => {
-      if (!drag) return
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y
-      drag.far = Math.max(drag.far, Math.hypot(dx, dy))
-      if (drag.row && drag.far > 7) this.turn(this.rails[drag.row], drag.start + (Math.abs(dx) > Math.abs(dy) ? -dx : dy) / 62)
-      else if (drag.garment && !drag.row) drag.garment.pull = dx / 500
+      if (drag?.id !== e.pointerId) return
+      const dx = e.clientX - drag.x
+      drag.far = Math.max(drag.far, Math.abs(dx))
+      if (drag.far > 7) {
+        if (drag.row && !this.fixed(drag.row)) this.turn(this.rails[drag.row], drag.start - dx / this.pitch())
+        else if (!drag.row && drag.garment) { this.pulling = true; this.pull = dx / 500 }
+      }
       this.wake()
     }, opt)
     const release = (e: PointerEvent) => {
-      if (!drag) return
+      if (drag?.id !== e.pointerId) return
       const d = drag, dx = e.clientX - d.x
       drag = undefined
-      if (d.garment) d.garment.pull = 0
-      if (d.row) this.rails[d.row].to = Math.round(this.rails[d.row].to)
+      this.pulling = false
       this.wake()
-      if (e.type === 'pointercancel' || !d.garment) return
-      const { item } = d.garment, worn = this.worn(d.garment)
+      const cancelled = e.type === 'pointercancel'
+      if (!d.row) {
+        if (!cancelled && Math.abs(dx) > 45 && !this.locked.has('luaran')) this.events.coat(dx < 0 ? 1 : -1)
+        return
+      }
+      const r = this.rails[d.row]
+      if (this.fixed(d.row)) return
       if (d.far <= 7) {
-        if (!worn) this.events.wear(item)
-        else if (item.type === 'luaran' || item.type === 'sepatu') this.events.takeOff(item.type)
-      } else if (worn && Math.abs(dx) > 45) this.events.swipe(item.type, dx < 0 ? 1 : -1)
+        if (!cancelled && d.garment && !this.worn(d.garment)) this.events.wear(d.garment.item)
+        return
+      }
+      this.settle(r, d.start, !cancelled && Math.abs(dx) > 30)
     }
     canvas.addEventListener('pointerup', release, opt)
     canvas.addEventListener('pointercancel', release, opt)
+    let wheel: ReturnType<typeof setTimeout> | undefined, from = 0
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
-      const rail = this.rails[rowAt(place(e).y)]
-      this.turn(rail, rail.to + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.006)
-      clearTimeout(rail.settle)
-      rail.settle = setTimeout(() => { rail.to = Math.round(rail.to); this.wake() }, 150)
+      const row = rowAt(place(e).y), r = this.rails[row]
+      if (this.fixed(row) || !r.list.length) return
+      if (!wheel) from = r.to
+      this.turn(r, r.to + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.006)
+      clearTimeout(wheel)
+      wheel = setTimeout(() => {
+        wheel = undefined
+        if (!this.stop.signal.aborted) this.settle(r, from, Math.abs(r.to - from) > 0.3)
+      }, 160)
       this.wake()
     }, { ...opt, passive: false })
   }
-  private turn(rail: Rail, to: number) {
-    if (Math.round(rail.to) !== Math.round(to)) play('klik')
-    rail.to = to
+  private turn(r: Rail, to: number) {
+    if (Math.round(r.to) !== Math.round(to)) play('klik')
+    r.to = to
+    r.fast = true
   }
+  /** After a pull: wears the piece nearest to the middle, at least the next one; or goes back. */
+  private settle(r: Rail, start: number, moved: boolean) {
+    const n = r.list.length
+    if (!n) return
+    this.wake()
+    if (!moved) return this.home(r, start) // not to the start itself: the outfit may have changed meanwhile
+    const k = r.to = r.to > start ? Math.max(Math.round(r.to), Math.floor(start) + 1) : Math.min(Math.round(r.to), Math.ceil(start) - 1)
+    const g = r.list[((k % n) + n) % n]!
+    if (!this.worn(g)) this.events.wear(g.item)
+    this.wake()
+  }
+  /** How far to pull for the next piece, in pixels. */
+  private pitch() { return this.canvas.clientHeight / VIEW * 0.36 }
   private worn(g: Garment) { return this.outfit[g.item.type]?.id === g.item.id }
+  private fixed(row: Row) { return [...this.locked].some(k => rowOf(k) === row) }
 
   // ---------- movement ----------
 
@@ -372,55 +448,53 @@ export class Scene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.setSize(width, height, false)
     this.camera.aspect = width / height
-    const seen = 1.96, half = Math.min(seen / 2 * this.camera.aspect, 1.12)
-    this.centre = -0.3 * half
-    this.rack.position.x = half * 0.56
-    this.camera.position.set(0, 1, seen / 2 / Math.tan(T.MathUtils.degToRad(11)))
-    this.camera.lookAt(0, 0.88, 0)
+    this.half = VIEW / 2 * this.camera.aspect
+    this.camera.position.set(0, VIEW / 2 - 0.1, VIEW / 2 / Math.tan(T.MathUtils.degToRad(11)))
     this.camera.updateProjectionMatrix()
     this.wake()
   }
 
-  private target(g: Garment, v: T.Vector3) {
-    const o = this.outfit, x = this.centre + (o.luaran ? 0.1 : 0)
-    const { type } = g.item
-    if (type === 'bawahan') v.set(x, TOP + 0.115 - (o.atasan ? this.garments.get(o.atasan.id)!.h : 0.74), -0.05)
-    else if (type === 'luaran') v.set(this.centre - 0.17, TOP, -0.09)
-    else if (type === 'sepatu') v.set(x, 0, 0.3)
-    else v.set(x, TOP, 0.02)
-    v.x += g.pull
-  }
-
   private step(dt: number) {
-    const calm = this.calm.matches, damp = T.MathUtils.damp
+    const calm = this.calm.matches, { damp, lerp, smoothstep } = T.MathUtils
     const v = new T.Vector3(), before = new T.Vector3(), q = new T.Quaternion(), e = new T.Euler()
-    const coat = !!this.outfit.luaran, [coatWire, topWire] = this.wires as [T.Group, T.Group]
-    coatWire.visible = coat
-    coatWire.position.x = this.centre - 0.17
-    const x = this.centre + (coat ? 0.1 : 0)
-    topWire.visible = !!(this.outfit.atasan ?? this.outfit.terusan)
-    topWire.position.x = calm ? x : damp(topWire.position.x, x, 7.5, dt)
-    const slots = new Map<Garment, number>()
+    const o = this.outfit, middle = o.luaran ? 0.07 : 0
+    if (!this.pulling) this.pull = calm ? 0 : damp(this.pull, 0, 9, dt)
+    const places = new Map<Garment, [Row, number]>()
     for (const row of ROWS) {
-      const r = this.rails[row]
-      r.at = calm ? r.to : damp(r.at, r.to, 9, dt)
-      r.list.forEach((g, k) => slots.set(g, k))
+      const r = this.rails[row], n = r.list.length, away = this.fixed(row) ? 1 : 0
+      r.at = calm ? r.to : damp(r.at, r.to, r.fast ? 11 : 4.5, dt)
+      r.away = calm ? away : damp(r.away, away, 7, dt)
+      const open = r.list.some(g => this.worn(g)) ? 0 : 1
+      r.open = calm ? open : damp(r.open, open, 7, dt)
+      r.list.forEach((g, k) => {
+        let d = (((k - r.at) % n) + n) % n
+        if (d >= n / 2) d -= n
+        places.set(g, [row, d])
+      })
+      const ring = this.rings[row]
+      ring.visible = away === 1 && open === 0 && row !== 'lantai'
+      ring.position.set(middle, LINE[row].y, 0)
     }
 
     for (const g of this.garments.values()) {
-      const on = this.worn(g), place = slots.get(g), row = rowOf(g.item.type)
-      let scale = 1, turn = 0, jump = false, shown = on
-      if (on) this.target(g, v)
-      else if (place !== undefined) {
-        const r = this.rails[row], n = r.list.length
-        let d = ((place - r.at) % n + n) % n
-        if (d > n - 0.5) d -= n
+      const place = places.get(g)
+      let scale = 1, turn = 0, jump = false, shown = false, coat = false
+      if (place) {
+        const [row, d] = place, line = LINE[row], a = Math.abs(d) + this.rails[row].open / 2, side = Math.sign(d), t = smoothstep(a, 0, 1)
         jump = Math.abs(d - g.slot) > 1.5
         g.slot = d
-        shown = d < SHOWN
-        v.set(this.rack.position.x + d * STEP_X + (d < 0 ? -d * 1.6 : 0), RAIL_Y[row], FRONT_Z + d * STEP_Z)
-        scale = SCALE[row]
-        turn = row === 'lantai' ? -0.25 : -0.5
+        const first = Math.min(line.first, this.half * 0.94) + (o.luaran && row === 'atas' && side < 0 ? 0.12 : 0)
+        const x = side * (t * first + Math.max(0, a - 1) * line.next + t * this.rails[row].away * (this.half + 0.4))
+        scale = lerp(1, line.scale, t)
+        turn = line.turn * t
+        const top = o.atasan && this.garments.get(o.atasan.id)
+        const y = row === 'bawah' ? lerp(TOP + 0.115 - (top?.h ?? 0.7), LOW, t) : line.y
+        const z = row === 'lantai' ? 0.3 : lerp(row === 'atas' ? 0.13 : 0.07, 0, t)
+        v.set(x + middle * (1 - t), y, z)
+        shown = Math.abs(x) < this.half + 0.35
+      } else if (this.worn(g) && g.item.type === 'luaran') {
+        coat = shown = true
+        v.set(-0.17 + this.pull, TOP, 0.03)
       }
       if (shown) {
         g.seen = performance.now()
@@ -430,7 +504,7 @@ export class Scene {
         g.root.visible = false
         continue
       }
-      g.hook.visible = !(on && g.item.type === 'bawahan')
+      g.hook.visible = g.item.type !== 'bawahan' || Math.abs(g.slot) > 0.4
       q.setFromEuler(e.set(0, turn, 0))
       const p = g.root.position
       if (!g.root.visible || jump || calm) {
@@ -438,22 +512,40 @@ export class Scene {
         p.copy(v)
         g.root.quaternion.copy(q)
         g.root.scale.setScalar(scale)
-        if (on && !calm) p.add(before.set(0.9, 0, -0.3)) // comes in from the side
+        if (coat && !calm) p.x -= 0.5 // comes in from the side
         before.copy(p)
       } else {
         before.copy(p)
-        const f = 1 - Math.exp(-(on ? 7.5 : 12) * dt)
+        const f = 1 - Math.exp(-(coat ? 8 : 18) * dt)
         p.lerp(v, f)
         g.root.quaternion.slerp(q, f)
-        g.root.scale.setScalar(T.MathUtils.lerp(g.root.scale.x, scale, f))
+        g.root.scale.setScalar(lerp(g.root.scale.x, scale, f))
       }
-      if (calm || row === 'lantai') g.angle = 0
+      if (calm || g.item.type === 'sepatu') g.angle = 0
       else {
         const moving = (p.x - before.x) / Math.max(dt, 0.001)
-        g.speed += (-moving * 2.2 - g.angle * 55 - g.speed * 4.2) * dt
-        g.angle = T.MathUtils.clamp(g.angle + g.speed * dt, -0.26, 0.26)
+        g.speed += (-moving * 2 - g.angle * 55 - g.speed * 4.2) * dt
+        g.angle = T.MathUtils.clamp(g.angle + g.speed * dt, -0.22, 0.22)
       }
       g.swing.rotation.z = g.angle
     }
   }
+}
+
+/** Long, uneven streaks along the wood. */
+function grain() {
+  const c = document.createElement('canvas')
+  c.width = 64
+  c.height = 512
+  const x = c.getContext('2d')!
+  x.fillStyle = '#a9713f'
+  x.fillRect(0, 0, 64, 512)
+  for (let i = 0; i < 90; i++) {
+    x.fillStyle = `rgba(${i % 3 ? '92,52,22' : '214,160,104'},${0.05 + Math.random() * 0.16})`
+    x.fillRect(Math.random() * 64, Math.random() * 512 - 120, 1 + Math.random() * 3, 120 + Math.random() * 380)
+  }
+  const map = new T.CanvasTexture(c)
+  map.colorSpace = T.SRGBColorSpace
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  return map
 }
