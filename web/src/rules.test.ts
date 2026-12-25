@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Item, Kind } from './api'
-import { fill, isComplete, putOn, shuffle, toOutfit, useCount, occasionsOf } from './rules'
+import { ACCESSORIES, fill, kindFrom, isComplete, putOn, shuffle, toOutfit, useCount, occasionsOf } from './rules'
 
 let id = 0
 const item = (type: Kind, more: Partial<Item> = {}): Item =>
@@ -71,4 +71,28 @@ test('own occasions come after the first three and leave with their last garment
   const own = item('atasan', { occasions: ['santai', 'olahraga', 'arisan'] })
   expect(occasionsOf([own, dress])).toEqual(['kantor', 'santai', 'kondangan', 'arisan', 'olahraga'])
   expect(occasionsOf([dress])).toEqual(['kantor', 'santai', 'kondangan'])
+})
+
+test('accessories come along when they suit, one of each kind', () => {
+  const extra = ACCESSORIES.flatMap(k => [item(k), item(k, { occasions: ['santai'] })])
+  let o = {}
+  const seen = new Set<Kind>()
+  for (let i = 0; i < 200; i++) {
+    const next = shuffle([...all, ...extra], o, {}, 'kantor', new Map())
+    expect(isComplete(next)).toBe(true)
+    expect(next.tas && next.kerudung).toBeTruthy()
+    expect(next.topi).toBeUndefined() // not on top of a headscarf
+    for (const k of ACCESSORIES) if (next[k]) { seen.add(k); expect(next[k].occasions).toContain('kantor') }
+    o = next
+  }
+  expect([...seen].sort()).toEqual(['kerudung', 'perhiasan', 'sabuk', 'tas'])
+  const hat = extra.find(i => i.type === 'topi')!
+  expect(shuffle([...all, ...extra], { topi: hat }, { topi: true }, 'kantor', new Map()).topi).toBe(hat)
+})
+
+test('the name gives the kind away', () => {
+  const names = { 'Tas kecil hitam': 'tas', ' ikat pinggang cokelat': 'sabuk', 'Jam tangan': 'perhiasan', 'Rok plisket': 'bawahan', 'Kaos putih': 'atasan', Gamis: 'terusan', 'Pashmina krem': 'kerudung' }
+  for (const [name, kind] of Object.entries(names)) expect(kindFrom(name)).toBe(kind)
+  expect(kindFrom('Rokok')).toBeUndefined()
+  expect(kindFrom('Biru')).toBeUndefined()
 })

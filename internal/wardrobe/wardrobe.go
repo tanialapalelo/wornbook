@@ -44,7 +44,7 @@ var firstDay = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 // The values the database accepts. Occasions are only where everyone starts:
 // more can be made, see SetOccasion.
 var (
-	Types     = []string{"atasan", "bawahan", "terusan", "luaran", "sepatu"}
+	Types     = []string{"atasan", "bawahan", "terusan", "luaran", "sepatu", "tas", "kerudung", "perhiasan", "topi", "sabuk"}
 	Occasions = []string{"kantor", "santai", "kondangan"}
 	Fits      = []string{"muat", "sempit", "longgar"}
 )
@@ -406,7 +406,7 @@ func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int
 		return InvalidError("tanggal ini terlalu jauh")
 	}
 	if len(ids) > len(Types) {
-		return InvalidError("satu outfit paling banyak lima baju")
+		return InvalidError("satu outfit paling banyak sepuluh barang")
 	}
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx, user); err != nil {
@@ -500,7 +500,7 @@ type Piece struct {
 func (s *Service) Outfit(ctx context.Context, user int64, ids []int64) ([]Piece, string, error) {
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	if len(ids) == 0 || len(ids) > len(Types) {
-		return nil, "", InvalidError("pilih satu sampai lima baju")
+		return nil, "", InvalidError("pilih satu sampai sepuluh barang")
 	}
 	rows, err := s.db.Query(ctx, `SELECT type, image FROM items WHERE user_id = $1 AND id = ANY($2) ORDER BY id`, user, ids)
 	if err != nil {

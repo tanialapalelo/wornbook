@@ -3,7 +3,9 @@
 import type { Item, Kind, Occasion } from './api'
 
 export const DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']
-export const KINDS: Kind[] = ['luaran', 'atasan', 'bawahan', 'terusan', 'sepatu']
+/** At most one of each in an outfit, and never needed. */
+export const ACCESSORIES: Kind[] = ['tas', 'kerudung', 'perhiasan', 'topi', 'sabuk']
+export const KINDS: Kind[] = ['luaran', 'atasan', 'bawahan', 'terusan', 'sepatu', ...ACCESSORIES]
 export type Outfit = Partial<Record<Kind, Item>>
 export type Pins = Partial<Record<Kind, boolean>>
 
@@ -96,7 +98,30 @@ export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasi
     wear('atasan')
     wear('bawahan')
   }
-  if ((pins.luaran && now.luaran) || random() < 0.5) wear('luaran')
+  const maybe = (k: Kind) => { if ((pins[k] && now[k]) || random() < 0.5) wear(k) }
+  maybe('luaran')
   wear('sepatu')
+  // Who owns headscarves or bags usually wears one; the rest is for variety.
+  wear('tas')
+  wear('kerudung')
+  maybe('perhiasan')
+  maybe('sabuk')
+  if (!next.kerudung || pins.topi) maybe('topi')
   return next
 }
+
+const WORDS: [Kind, RegExp][] = [
+  // Two-word names first: "tas pinggang" is a bag, "jam tangan" is not a top.
+  ['tas', /^(tas|totebag|tote|clutch|ransel|backpack|dompet|pouch|sling)\b/],
+  ['sabuk', /^(sabuk|ikat pinggang|belt|obi)\b/],
+  ['kerudung', /^(kerudung|jilbab|hijab|pashmina|bergo|khimar|selendang|syal|scarf)\b/],
+  ['perhiasan', /^(perhiasan|anting|kalung|gelang|cincin|bros|jam|liontin)\b/],
+  ['topi', /^(topi|bucket hat|baret|beanie|kupluk)\b/],
+  ['sepatu', /^(sepatu|sneakers?|sandal|heels?|flat ?shoes|loafers?|boots?|wedges|selop)\b/],
+  ['terusan', /^(terusan|dress|gaun|gamis|jumpsuit|daster|abaya|kaftan)\b/],
+  ['luaran', /^(luaran|blazer|jaket|jacket|kardigan|cardigan|outer|mantel|coat|rompi|kimono)\b/],
+  ['bawahan', /^(bawahan|rok|celana|jeans|kulot|legging|skirt|jogger|sarung)\b/],
+  ['atasan', /^(atasan|kemeja|kaus|kaos|blus|blouse|sweater|tunik|kebaya|batik|tank ?top|hoodie|polo|crop|kamisol)\b/],
+]
+/** What a name such as "Tas kecil hitam" says about the kind. */
+export const kindFrom = (name: string): Kind | undefined => WORDS.find(([, w]) => w.test(name.trim().toLowerCase()))?.[0]

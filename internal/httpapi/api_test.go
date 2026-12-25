@@ -304,7 +304,7 @@ func TestItems(t *testing.T) {
 		t.Errorf("items = %s", got)
 	}
 	c.want(204, "DELETE", fmt.Sprintf("/api/items/%d", id), "")
-	for _, bad := range []string{`{"name":"","type":"atasan","fit":"muat"}`, `{"name":"x","type":"topi","fit":"muat"}`, `{"name":"x","type":"atasan","fit":"?"}`, `{"name":"a\u0000b","type":"atasan","fit":"muat"}`, `{`} {
+	for _, bad := range []string{`{"name":"","type":"atasan","fit":"muat"}`, `{"name":"x","type":"payung","fit":"muat"}`, `{"name":"x","type":"atasan","fit":"?"}`, `{"name":"a\u0000b","type":"atasan","fit":"muat"}`, `{`} {
 		if w := c.upload(bad, pic()); w.Code != 400 {
 			t.Errorf("%s: status %d", bad, w.Code)
 		}
@@ -336,6 +336,22 @@ func TestSamples(t *testing.T) {
 	c.want(200, "GET", fmt.Sprintf("/api/items/%d/image", own), "")
 	if got := c.want(200, "GET", "/api/items", ""); strings.Contains(got, `"sample":true`) || !strings.Contains(got, "Milik sendiri") {
 		t.Errorf("items = %s", got)
+	}
+}
+
+func TestAnOutfitWithEveryAccessory(t *testing.T) {
+	c := setup(t, nil)("a@example.com")
+	ids := []int64{}
+	for _, kind := range wardrobe.Types {
+		if kind != "terusan" {
+			ids = append(ids, c.add(kind, kind))
+		}
+	}
+	in, _ := json.Marshal(map[string]any{"items": ids})
+	c.want(204, "PUT", "/api/outfits/2026-01-05", string(in))
+	list, _ := json.Marshal(ids)
+	if got := c.want(200, "GET", january, ""); !strings.Contains(got, `"items":`+string(list)) {
+		t.Errorf("outfits = %s, want items %s", got, list)
 	}
 }
 

@@ -1,14 +1,16 @@
 # Lemari
 
-A wardrobe you can play with. Photograph your clothes, see them hang in a 3D
-fitting room, and put together five outfits for the week. The interface is in
+A wardrobe in a scrapbook. Photograph your clothes, turn them into stickers, and
+put together five outfits for the week on the pages of a planner. The interface is in
 Indonesian.
 
 - **Add clothes**: the background is removed in the browser, on your device.
-- **Fitting room**: what hangs in the middle is worn. Pull a rail or tap a piece
-  to change it, lock what you like and shuffle the rest. A lock belongs to that
-  one piece. Clothes marked too small stay out of the way, and what you wore
+- **The book**: the left page has the outfit of one day, the right page the week
+  and everything else that suits. Tap a sticker to change it, lock what you like
+  and shuffle the rest. A lock belongs to that one piece. Clothes marked too small stay out of the way, and what you wore
   least this week comes first.
+- **Accessories**: a bag, headscarf, jewellery, hat and belt can go with any
+  outfit, one of each.
 - **Occasions**: office, casual and weddings to start with; add your own and tick
   the clothes that suit it.
 - **History**: outfits are kept by date, for as long as you like. Page through the
@@ -44,7 +46,7 @@ Turn on the commit check once: `git config core.hooksPath .githooks`.
 |---|---|
 | `cmd/server`, `internal/` | Go server: accounts, clothes, week plan, AI calls |
 | `internal/database/migrations` | The tables |
-| `web/src/scene.ts` | The 3D wall with its rails |
+| `web/src/room.ts`, `page.ts` | The book, and the outfit as stickers |
 | `web/src/rules.ts` | What goes together, and the shuffle |
 | `web/src/cut.worker.ts`, `mask.ts` | Background removal |
 

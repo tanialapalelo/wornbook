@@ -2,7 +2,8 @@ import { api, type History } from './api'
 import { dateOf, dayName, FIRST_WEEK, lastWeek, monthName, nextMonth, plus, today, weekday, workdays } from './dates'
 import { dialog, el, problem } from './dom'
 import { icon } from './icons'
-import { picture, type Room } from './room'
+import { picture } from './page'
+import type { Room } from './room'
 import { DAYS, toOutfit } from './rules'
 
 /** What was worn, a month at a time. A day opens in the room. */

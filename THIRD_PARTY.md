@@ -7,9 +7,12 @@
   ONNX conversion from [danielgatis/rembg](https://github.com/danielgatis/rembg),
   release `v0.0.0`, SHA-256
   `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8`.
-- **Sample clothes (`internal/samples/*.png`)**, cut out from photos in
+- **Sample clothes (`internal/samples/*.png`, four of them also in
+  `web/src/contoh`)**, cut out from photos in
   [alexeygrigorev/clothing-dataset](https://github.com/alexeygrigorev/clothing-dataset),
   CC0 1.0. `internal/samples/samples.json` has the original ids.
-- **Icons (`web/src/icons.ts`)**, all but the hanger, from
+- **Icons (`web/src/icons.ts`)**, from
   [Lucide](https://github.com/lucide-icons/lucide), ISC License
   ([licenses/lucide.txt](licenses/lucide.txt)).
+- **Fonts (`web/src/fonts`)**, La Belle Aurore by Kimberly Geswein and Lora by
+  the Lora Project Authors, SIL Open Font License 1.1, texts next to the files.
