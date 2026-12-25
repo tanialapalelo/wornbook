@@ -1,0 +1,30 @@
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+*.tsbuildinfo
+/bin/
+.DS_Store
+
+# secrets never enter git; docs/deploy.md lists the settings by name
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# personal photos and database dumps never enter git
+/foto/
+*.heic
+*.HEIC
+*.dump
+*.sql.gz
+
+# the throwaway prototype
+/prototype/
+
+# local tool state
+.claude/
+.superpowers/
+.lavish/
+web/test-results/
