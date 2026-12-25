@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/tanialapalelo/lemari/internal/wardrobe"
 )
 
 func serve(t *testing.T, status int, body string) (url string, got *map[string]any, head *http.Header) {
@@ -78,5 +80,13 @@ func TestTag(t *testing.T) {
 	url, _, _ = serve(t, 400, `{"type":"error","error":{"type":"invalid_request_error","message":"RAHASIA"}}`)
 	if _, err := NewTagger("k", "m", url, http.DefaultClient).Tag(context.Background(), nil); err == nil || strings.Contains(err.Error(), "RAHASIA") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestEveryKindHasWordsForTheDrawing(t *testing.T) {
+	for _, k := range wardrobe.Types {
+		if kinds[k] == "" {
+			t.Errorf("no description for %q", k)
+		}
 	}
 }

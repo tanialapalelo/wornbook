@@ -1,4 +1,4 @@
-export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu'
+export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu' | 'tas' | 'kerudung' | 'perhiasan' | 'topi' | 'sabuk'
 /** Free text in lower case, such as "kantor" or "olahraga". */
 export type Occasion = string
 export type Fit = 'muat' | 'sempit' | 'longgar'

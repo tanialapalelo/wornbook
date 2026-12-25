@@ -12,7 +12,7 @@ export function openAdd(room: Room, tagging: boolean) {
   const cards = el('div', { className: 'kartu' })
   const all = el('button', { type: 'button', className: 'utama', hidden: true })
   const body = el('div', { className: 'isi' },
-    el('p', {}, 'Satu baju per foto, digantung atau dibentangkan. Boleh pilih banyak foto sekaligus.'),
+    el('p', {}, 'Satu barang per foto: baju digantung atau dibentangkan, sepatu, tas, dan aksesoris diletakkan di alas polos. Boleh pilih banyak foto sekaligus.'),
     el('label', { className: 'pilih utama' }, 'Pilih foto', input),
     el('small', {}, tagging
       ? 'Latar dihapus di perangkat ini. Potongan bajunya, tanpa latar, dikirim ke Claude untuk diberi nama.'
@@ -57,7 +57,7 @@ export function openAdd(room: Room, tagging: boolean) {
     const show = () => { const url = URL.createObjectURL(picture); urls.push(url); img.src = url }
     show()
 
-    const form = details({ name: '', type: 'atasan', color: '', occasions: ['kantor', 'santai'], fit: 'muat' }, room.items)
+    const form = details({ name: '', type: 'atasan', color: '', occasions: ['kantor', 'santai'], fit: 'muat' }, room.items, true)
     const save = el('button', { className: 'utama' }, 'Simpan')
     const swap = el('button', { type: 'button' }, 'Pakai foto utuh')
     swap.onclick = () => {
@@ -69,12 +69,12 @@ export function openAdd(room: Room, tagging: boolean) {
     const status = el('small', {}, cut ? '' : 'Latarnya tidak bisa dihapus, jadi fotonya dipakai utuh.')
     const f = el('form', {}, form.node, status, el('div', { className: 'aksi' }, save, cut && swap, drop))
     const store = async () => {
-      if (!f.reportValidity()) throw new Error('Isi dulu nama bajunya.')
+      if (!f.reportValidity()) throw new Error('Isi dulu namanya.')
       if (!pending.delete(store)) return // already on its way
       const item = await api.add(form.read(), picture).catch(e => { pending.add(store); throw e })
       changed = true
       if (closed) return room.reload()
-      card.replaceChildren(el('span', { className: 'foto' }, img), el('p', {}, `${item.name} sudah masuk lemari.`))
+      card.replaceChildren(el('span', { className: 'foto' }, img), el('p', {}, `${item.name} sudah masuk buku.`))
       count()
     }
     f.onsubmit = e => { e.preventDefault(); void busy(save, 'Menyimpan…', store) }

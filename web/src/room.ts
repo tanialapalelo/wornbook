@@ -1,18 +1,21 @@
-import { api, imageURL, type Fit, type Item, type Kind, type Occasion, type Saved, type Session } from './api'
+import { api, type Fit, type Item, type Kind, type Occasion, type Saved, type Session } from './api'
 import { openAdd } from './add'
 import { openCloset } from './closet'
-import { dateOf, dayName, FIRST_WEEK, homeWeek, lastWeek, monday, plus, today, weekday, weekName, type Day } from './dates'
+import { dateOf, dayName, FIRST_WEEK, homeWeek, lastWeek, monday, monthName, plus, today, weekday, weekName, type Day } from './dates'
 import { busy, el, problem, say, select } from './dom'
 import { openHistory } from './history'
 import { icon } from './icons'
 import { openOccasions } from './occasions'
-import { DAYS, fill, isComplete, KINDS, label, occasionsOf, putOn, shuffle, suits, toOutfit, useCount, type Outfit, type Pins } from './rules'
-import { Scene } from './scene'
-import { play, setSound, soundOn } from './sound'
+import { collage, picture, sticker } from './page'
+import { ACCESSORIES, DAYS, fill, isComplete, KINDS, label, occasionsOf, putOn, shuffle, suits, toOutfit, useCount, type Outfit, type Pins } from './rules'
+import { play } from './sound'
 import { openTryOn } from './tryon'
 
 export const FITS = [['muat', 'Muat'], ['sempit', 'Sempit'], ['longgar', 'Longgar']] as const
-export const KIND_NAMES = [['atasan', 'Atasan'], ['bawahan', 'Bawahan'], ['terusan', 'Terusan'], ['luaran', 'Luaran'], ['sepatu', 'Sepatu']] as const
+export const KIND_NAMES = [
+  ['atasan', 'Atasan'], ['bawahan', 'Bawahan'], ['terusan', 'Terusan'], ['luaran', 'Luaran'], ['sepatu', 'Sepatu'],
+  ['tas', 'Tas'], ['kerudung', 'Kerudung'], ['perhiasan', 'Perhiasan'], ['topi', 'Topi'], ['sabuk', 'Ikat pinggang'],
+] as const satisfies readonly (readonly [Kind, string])[]
 
 /** What the windows on top of the room may do with it. */
 export interface Room {
@@ -30,35 +33,13 @@ export interface Room {
   show(day: Day): Promise<void>
 }
 
-/** The rows of the list. A dress takes the place of a top. */
-const SLOTS: { name: string; kinds: Kind[]; optional?: boolean }[] = [
-  { name: 'luaran', kinds: ['luaran'], optional: true },
-  { name: 'atasan', kinds: ['atasan', 'terusan'] },
-  { name: 'bawahan', kinds: ['bawahan'] },
-  { name: 'sepatu', kinds: ['sepatu'], optional: true },
+/** What the right page can be narrowed down to. */
+const GROUPS: { name: string; kinds: Kind[] }[] = [
+  ...KIND_NAMES.filter(([k]) => !ACCESSORIES.includes(k)).map(([k, name]) => ({ name, kinds: [k as Kind] })),
+  { name: 'Aksesoris', kinds: ACCESSORIES },
 ]
-
-/** The outfit laid out flat, as it hangs in the room. */
-export function picture(o: Outfit) {
-  const box = el('span', { className: 'susunan' })
-  const size = (i: Item, tall: number, wide: number) => Math.min(tall, wide / (i.width / i.height))
-  const put = (i: Item, h: number, x: number, y: number) => {
-    // The box is 1 wide and 1.9 high, in the same units as the sizes here.
-    const img = el('img', { src: imageURL(i.id), alt: '' })
-    Object.assign(img.style, { left: `${x * 100}%`, top: `${y / 1.9 * 100}%`, height: `${h / 1.9 * 100}%` })
-    box.append(img)
-    return y + h
-  }
-  const x = o.luaran ? 0.58 : 0.5
-  const top = o.atasan ? size(o.atasan, 0.74, 0.72) - 0.12 : 0.3
-  let end = 0
-  if (o.bawahan) end = put(o.bawahan, size(o.bawahan, 0.9, 0.62), x, top)
-  if (o.luaran) put(o.luaran, size(o.luaran, 0.82, 0.72), 0.4, 0.03)
-  if (o.terusan) end = put(o.terusan, size(o.terusan, 1.22, 0.74), x, 0.02)
-  if (o.atasan) put(o.atasan, size(o.atasan, 0.74, 0.72), x, 0.02)
-  if (o.sepatu) put(o.sepatu, size(o.sepatu, 0.22, 0.3), x, Math.min(1.66, end + 0.05))
-  return box
-}
+/** What an outfit is complete without. */
+const optional = (k: Kind) => k === 'luaran' || k === 'sepatu' || ACCESSORIES.includes(k)
 
 export async function openRoom(app: HTMLElement, session: Session, onLogout: () => void): Promise<() => void> {
   let week0 = homeWeek(today()), wanted = week0
@@ -82,38 +63,52 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   let locks: Partial<Record<Kind, number>> = {} // the id of the locked piece, so a lock can't move on to another
   let saving = false, explained = false
   let before: Outfit = {} // what was worn last of each kind
+  let chosen: Kind | '' = '' // the sticker that was pressed
+  let group = '' // the kind shown on the right page, or everything
 
-  const canvas = el('canvas', { aria: { role: 'img', label: 'Outfit di tengah rel, baju lain di kiri dan kanannya' } })
   const closet = el('button', { type: 'button', onclick: () => openCloset(room, () => void logout()) })
-  const add = el('button', { type: 'button', onclick: () => openAdd(room, !!session.features?.tag) }, icon('plus'), 'Tambah baju')
-  const sound = el('button', { type: 'button', className: 'suara' })
-  const recap = el('section', { className: 'minggu', aria: { label: 'Lima outfit minggu ini' } })
-  const stage = el('main', {}, canvas, recap, sound)
-  const bar = el('header', { className: 'kepala' }, el('b', { className: 'merek' }, icon('hanger'), 'Lemari'), closet, add)
+  const add = el('button', { type: 'button', onclick: () => openAdd(room, !!session.features?.tag) }, 'Tambah baju')
+  const bar = el('header', { className: 'kepala' }, el('b', {}, 'Lemari'), closet, add)
+  const month = el('p', { className: 'cetak' }), title = el('h1', { className: 'judul' })
+  const spread = el('div', { className: 'bidang' })
+  const past = el('div', { className: 'catatan' })
+  const left = el('main', { className: 'halaman kiri' }, bar, month, title, spread, past)
 
-  const days = el('nav', { aria: { label: 'Hari' } })
   const step7 = (n: 1 | -1) => el('button', {
     type: 'button', className: 'panah', aria: { label: n < 0 ? 'Minggu sebelumnya' : 'Minggu berikutnya' }, onclick: () => void goWeek(plus(wanted, 7 * n)),
   }, icon(n < 0 ? 'left' : 'right'))
   const earlier = step7(-1), later = step7(1), weekLabel = el('b', { aria: { live: 'polite' } })
-  const when = el('div', { className: 'waktu' },
-    el('div', { className: 'pekan' }, earlier, weekLabel, later,
-      el('button', { type: 'button', className: 'riwayat', onclick: () => openHistory(room, date(done ? 0 : day).slice(0, 7)) }, icon('calendar'), 'Riwayat')),
-    days)
+  const when = el('div', { className: 'pekan' }, earlier, weekLabel, later,
+    el('button', { type: 'button', className: 'riwayat', onclick: () => openHistory(room, date(done ? 0 : day).slice(0, 7)) }, 'Riwayat'))
+  const days = el('nav', { aria: { label: 'Hari' } })
+  const ask = el('div', { className: 'tanya' })
+  const kinds = el('div', { className: 'jenis', aria: { role: 'group', label: 'Jenis baju' } })
+  const tray = el('div', { className: 'baki' })
+  const manage = el('button', { type: 'button', className: 'panah', title: 'Tambah atau atur acara', aria: { label: 'Tambah atau atur acara' }, onclick: () => openOccasions(room) }, icon('plus'))
   const purpose = el('div', { className: 'acara', aria: { role: 'group', label: 'Untuk acara' } })
-  const chips = el('div')
-  purpose.append(chips, el('button', { type: 'button', className: 'panah', title: 'Tambah atau atur acara', aria: { label: 'Tambah atau atur acara' }, onclick: () => openOccasions(room) }, icon('plus')))
-  const list = el('div', { className: 'dipakai' })
   const mix = el('button', { type: 'button', onclick: () => { mixUp(); draw() } })
   const fit = el('button', { type: 'button', onclick: () => openTryOn(room.outfit) }, 'Coba di saya')
   const save = el('button', { type: 'button', className: 'utama' })
-  const past = el('div', { className: 'catatan' })
-  const empty = el('section', { className: 'kosong' })
   const actions = el('div', { className: 'aksi' }, mix, !!session.features?.tryon && fit, save)
-  const panel = el('aside', {}, when, purpose, list, past, empty, actions)
-  app.replaceChildren(el('div', { className: 'ruang' }, bar, stage, panel))
+  const foot = el('div', { className: 'kaki' }, el('div', { className: 'tujuan' }, purpose, manage), actions)
+  const right = el('section', { className: 'halaman kanan', aria: { label: 'Rencana dan pilihan' } }, when, days, ask, kinds, tray, foot)
+  const book = el('div', { className: 'buku' }, left, right)
+  app.replaceChildren(book)
+  // On one page the days come first. Moved for real, so Tab and screen readers follow what is seen.
+  const onePage = matchMedia('(max-width:860px) and (orientation:portrait)')
+  const arrange = () => {
+    if (onePage.matches) { bar.after(when, days); tray.after(past) } else { right.prepend(when, days); left.append(past) }
+  }
+  arrange()
+  onePage.addEventListener('change', arrange)
 
-  const scene = new Scene(canvas, { wear: i => room.wear(i), coat: d => step(SLOTS[0]!, d) })
+  /** One sticker on the right page. Kept, so changing clothes does not load them all again. */
+  const made = new WeakMap<Item, HTMLElement>()
+  const choice = (i: Item) => {
+    let b = made.get(i)
+    if (!b) made.set(i, b = el('button', { type: 'button', id: `baju-${i.id}`, title: i.name, aria: { label: i.name }, onclick: () => room.wear(i) }, sticker(i)))
+    return b
+  }
 
   const room: Room = {
     items: firstItems, outfit: {},
@@ -133,14 +128,16 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       await api.update(item.id, { name, type, color, occasions, fit })
       const next = { ...item, name, type, color, occasions, fit }
       room.items = room.items.map(i => (i.id === item.id ? next : i))
-      const gone = occasionGone()
+      const gone = occasionGone(), kept = lockedPieces().filter(i => i.id !== item.id)
       if (room.outfit[item.type]?.id === item.id) {
         delete room.outfit[item.type]
         if (fit !== 'sempit') room.outfit = putOn(room.outfit, next)
         else say(`${name} ditandai sempit, jadi tidak ditawarkan lagi. Ada di Semua baju.`)
         room.outfit = fill(room.outfit, room.items, before, occasion)
       }
-      if (gone && !done && !isComplete(room.outfit)) mixUp()
+      tellUnlocked(kept)
+      if (done && !weekReady()) start()
+      else if (gone && !done && !isComplete(room.outfit)) mixUp()
       draw()
     },
     async remove(item) {
@@ -167,10 +164,13 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       else choose(ids.length ? name : '')
     },
     wear(item) {
-      if (done) return say('Tekan dulu harinya, lalu pilih bajunya.') // never guess which day to change
+      if (done) return say('Pilih dulu harinya, lalu bajunya.') // never guess which day to change
       before = { ...before, ...room.outfit }
+      const kept = lockedPieces()
       room.outfit = fill(putOn(room.outfit, item), room.items, before, occasion)
-      play('gantung')
+      tellUnlocked(kept)
+      if (chosen) chosen = item.type
+      play('tempel')
       draw()
     },
     async show(to) {
@@ -183,11 +183,12 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const todo = () => DAYS.findIndex((_, d) => date(d) >= today() && !isComplete(outfitOf(d)))
   const weekReady = () => todo() < 0
   const locked = (k: Kind) => !!room.outfit[k] && locks[k] === room.outfit[k].id
-  /** What can be chosen now: what suits the occasion, and what is worn. A dress would push a locked skirt out. */
-  const choice = () => room.items.filter(i => room.outfit[i.type]?.id === i.id || (suits(i, occasion) && !(i.type === 'terusan' && locked('bawahan'))))
-  /** A row stays as it is when its piece is locked, or when a locked dress takes its place. */
-  const stuck = (slot: (typeof SLOTS)[number]) => slot.kinds.some(locked) || (slot.name === 'bawahan' && locked('terusan'))
-
+  const lockedPieces = () => KINDS.filter(locked).map(k => room.outfit[k]!)
+  /** A lock holds against Acak; choosing something else by hand ends it, and says so. */
+  function tellUnlocked(kept: Item[]) {
+    const off = kept.filter(i => room.outfit[i.type]?.id !== i.id)
+    if (off.length) say(`${off.map(i => i.name).join(' dan ')} dilepas, jadi tidak dikunci lagi.`)
+  }
   /** Back to "Semua" when the last garment of the chosen occasion went. */
   function occasionGone() {
     if (!occasion || occasionsOf(room.items).includes(occasion)) return false
@@ -198,9 +199,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   function mixUp() {
     before = { ...before, ...room.outfit }
     room.outfit = shuffle(room.items, room.outfit, Object.fromEntries(KINDS.map(k => [k, locked(k)])) as Pins, occasion, useCount(room.week, day))
-    scene.spin()
-    play('rel')
-    play('gantung', 0.5)
+    play('balik')
     if (!isComplete(room.outfit)) {
       say(occasion ? `Belum cukup baju yang muat untuk ${occasion}. Tambah baju, atau pilih acara lain.` : 'Belum cukup baju yang muat. Perlu atasan dan bawahan, atau satu terusan.')
     }
@@ -211,23 +210,13 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     const wrong = KINDS.some(k => room.outfit[k] && !locked(k) && !suits(room.outfit[k], o))
     if (!done && (wrong || !isComplete(room.outfit))) mixUp()
     draw()
-    chips.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    purpose.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
-  /** The next or previous piece of one row; optional rows also have "none". */
-  function step(slot: (typeof SLOTS)[number], direction: 1 | -1) {
-    const now = slot.kinds.map(k => room.outfit[k]).find(i => i)
-    if (stuck(slot)) return
-    // From an empty middle, take the piece that hangs next to it.
-    const near = !now && scene.beside(slot.kinds[0]!, direction)
-    if (near) return room.wear(near)
-    const from: (Item | undefined)[] = slot.kinds.flatMap(k => choice().filter(i => i.type === k))
-    if (slot.optional) from.push(undefined)
-    if (from.length < (now || slot.optional ? 2 : 1)) return
-    const next = from[(from.findIndex(i => i?.id === now?.id) + direction + from.length) % from.length]
-    if (next) return room.wear(next)
-    delete room.outfit[slot.kinds[0]!]
-    play('gantung')
+  function take(k: Kind) {
+    delete room.outfit[k]
+    chosen = ''
+    play('balik')
     draw()
   }
 
@@ -235,6 +224,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     day = d
     done = false
     locks = {}
+    chosen = group = ''
     room.outfit = outfitOf(d)
     // A day gone by of which only names are left stays as it was.
     const over = date(d) < today() && saved.get(date(d))?.gone.length
@@ -248,6 +238,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     if (next >= 0) return open(next)
     done = true
     locks = {}
+    chosen = group = ''
     room.outfit = {}
     draw()
   }
@@ -307,7 +298,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       await write(on, ids, gone.length > 0)
       const open = on === date(day)
       if (monday(on) === week0) saved.set(on, { day: on, items: ids, gone })
-      play('simpan')
+      play('tempel')
       // Stay here if another day was opened or something was changed meanwhile.
       if (open && Object.values(room.outfit).map(i => i.id).join() === ids.join()) start()
     }).then(() => {
@@ -321,60 +312,77 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     try { await api.logout(); onLogout() } catch (e) { problem(e) }
   }
 
-  function row(slot: (typeof SLOTS)[number], used: Map<number, string>) {
-    const i = slot.kinds.map(k => room.outfit[k]).find(i => i)
-    const some = choice().filter(o => slot.kinds.includes(o.type)).length > (i && !slot.optional ? 1 : 0)
-    if (!i && !some) return null
-    const fixed = stuck(slot)
-    const size = i && select<Fit>(`Ukuran ${i.name}`, FITS, i.fit, fit => { room.update(i, { fit }).catch(e => { problem(e); draw() }) })
-    if (size) size.id = `ukuran-${slot.name}`
-    const arrow = (d: 1 | -1) => el('button', {
-      type: 'button', id: `${d < 0 ? 'mundur' : 'maju'}-${slot.name}`, className: 'panah', disabled: fixed || !some,
-      aria: { label: `${slot.name} ${d < 0 ? 'sebelumnya' : 'berikutnya'}` }, onclick: () => step(slot, d),
-    }, icon(d < 0 ? 'left' : 'right'))
-    return el('div', { className: fixed ? 'baris terkunci' : 'baris' },
-      el('span', { className: 'kecil' }, i ? el('img', { src: imageURL(i.id), alt: '' }) : icon('hanger')),
-      el('div', {}, el('span', { className: i ? 'nama' : 'nama tanpa' }, i ? i.name : `Tanpa ${slot.name}`),
-        i && size ? el('small', {}, size,
-          used.has(i.id) && el('span', {}, `Dipakai ${used.get(i.id)}`)) : null),
-      arrow(-1), arrow(1),
-      i ? el('button', {
-        type: 'button', id: `kunci-${slot.name}`, className: 'kunci', title: fixed ? 'Buka kunci' : 'Kunci, supaya tidak ikut diacak',
-        aria: { pressed: String(fixed), label: `Kunci ${i.name}` }, onclick: () => {
+  /** The question above the choices, and what can be done with the chosen sticker. */
+  function question(i: Item | undefined) {
+    if (!i) return [el('h2', { className: 'pena' }, 'atau pakai ini?')]
+    const on = room.week.flatMap((ids, d) => (d !== day && ids.includes(i.id) ? [DAYS[d]!] : []))
+    const size = select<Fit>(`Ukuran ${i.name}`, FITS, i.fit, fit => { room.update(i, { fit }).catch(e => { problem(e); draw() }) })
+    size.id = 'ukuran'
+    const fixed = locked(i.type)
+    return [
+      el('h2', { className: 'pena' }, `ganti ${i.name.toLowerCase()}?`),
+      el('div', { className: 'urus' },
+        el('button', { type: 'button', id: 'kunci', aria: { pressed: String(fixed) }, onclick: () => {
           if (fixed) delete locks[i.type]
           else locks[i.type] = i.id
-          play('klik')
           if (!fixed && !explained) say(`${i.name} dikunci. Acak hanya mengganti yang lain.`)
           explained ||= !fixed
           draw()
-        },
-      }, icon(fixed ? 'lock' : 'unlock')) : el('span'))
+        } }, icon(fixed ? 'lock' : 'unlock'), fixed ? 'Buka kunci' : 'Kunci'),
+        optional(i.type) && el('button', { type: 'button', id: 'lepas', onclick: () => take(i.type) }, 'Lepas'),
+        size, on.length > 0 && el('small', {}, `Dipakai ${on.join(', ')}`)),
+    ]
+  }
+
+  let listed = '' // which list the tray shows, to keep its place only while it is the same
+  function drawChoices() {
+    const { items, outfit, week } = room
+    if (chosen && !outfit[chosen]) chosen = ''
+    const worn = new Set(Object.values(outfit).map(i => i.id)), planned = new Set(week.flat())
+    const all = done ? items.filter(i => i.fit !== 'sempit' && !planned.has(i.id)) : items.filter(i => suits(i, occasion) && !worn.has(i.id))
+    const some = GROUPS.filter(g => g.kinds.some(k => items.some(i => i.type === k)))
+    if (group && !some.some(g => g.name === group)) group = ''
+    ask.replaceChildren(...(done ? [el('h2', { className: 'pena' }, all.length ? 'belum dipakai minggu ini' : 'semua sudah terpakai')] : question(chosen ? outfit[chosen] : undefined)))
+    kinds.replaceChildren(...[{ name: '', kinds: KINDS }, ...some, ...(some.some(g => g.name === 'Aksesoris') ? [] : [GROUPS.at(-1)!])].map(g => el('button', {
+      type: 'button', id: `jenis-${g.name}`, aria: { pressed: String(g.name === group) }, onclick: () => { group = g.name; chosen = ''; draw() },
+    }, g.name || 'Semua')))
+    const now = GROUPS.find(g => g.name === group)
+    const shown = KINDS.flatMap(k => (!now || now.kinds.includes(k) ? all.filter(i => i.type === k) : []))
+    // Untouched when nothing changed, so the page does not jump.
+    const nodes = shown.map(choice)
+    if (nodes.length !== tray.children.length || nodes.some((n, x) => n !== tray.children[x])) {
+      const at = [tray.scrollLeft, tray.scrollTop] as const
+      tray.replaceChildren(...nodes)
+      ;[tray.scrollLeft, tray.scrollTop] = at
+    }
+    const list = [group, day, week0, occasion, done].join()
+    if (list !== listed) tray.scrollTo(0, 0)
+    listed = list
+    if (!nodes.length) {
+      const nothing = group === 'Aksesoris' && !items.some(i => ACCESSORIES.includes(i.type))
+      tray.replaceChildren(el('p', {}, nothing ? 'Belum ada aksesoris. Foto tas, kerudung, perhiasan, topi, atau ikat pinggang, lalu tambahkan seperti baju.'
+        : done ? '' : occasion ? `Tidak ada lagi yang muat untuk ${occasion}.` : 'Tidak ada lagi yang muat.'),
+      nothing ? el('button', { type: 'button', className: 'tautan', onclick: () => add.click() }, 'Tambah aksesoris') : '')
+    }
   }
 
   function draw() {
-    const { items, outfit, week } = room
+    const { items, outfit } = room
     for (const k of KINDS) if (!locked(k)) delete locks[k] // a lock ends when its piece leaves
     const none = !items.length, focus = document.activeElement?.id
-    const held = new Set(KINDS.filter(locked))
-    scene.show(items, outfit, done ? [] : choice(), locked('terusan') ? new Set([...held, 'bawahan']) : held)
 
-    const home = homeWeek(today())
     weekLabel.textContent = weekName(week0)
     arrows()
     days.replaceChildren(...DAYS.map((name, d) => {
-      const o = outfitOf(d), planned = isComplete(o), current = d === day && !done
-      return el('button', { type: 'button', id: `hari-${d}`, aria: { current: String(current), label: `${name} ${dateOf(date(d))}, ${planned ? 'outfit siap' : 'belum ada outfit'}` }, onclick: () => open(d) },
-        planned ? picture(o) : el('span', { className: 'susunan' }, icon('hanger')), `${name.slice(0, 3)} ${dateOf(date(d))}`)
+      const o = outfitOf(d), current = d === day && !done
+      return el('button', { type: 'button', id: `hari-${d}`, aria: { current: String(current), label: `${name} ${dateOf(date(d))}, ${isComplete(o) ? 'outfit siap' : 'belum ada outfit'}` }, onclick: () => open(d) },
+        el('span', {}, el('b', {}, String(dateOf(date(d)))), name.slice(0, 3)), Object.keys(o).length > 0 && picture(o), isComplete(o) && icon('check'))
     }))
-    const known = occasionsOf(items), scrolled = chips.scrollLeft
-    chips.replaceChildren(...['', ...known].map(o => el('button', {
+    const scrolled = purpose.scrollLeft
+    purpose.replaceChildren(...['', ...occasionsOf(items)].map(o => el('button', {
       type: 'button', id: `acara-${o}`, aria: { pressed: String(o === occasion) }, onclick: () => choose(o),
     }, o ? label(o) : 'Semua')))
-    chips.scrollLeft = scrolled
-
-    const used = new Map<number, string>()
-    week.forEach((ids, d) => { if (d !== day) for (const id of ids) used.set(id, DAYS[d]!) })
-    list.replaceChildren(...SLOTS.map(s => row(s, used)).filter(r => r !== null))
+    purpose.scrollLeft = scrolled
 
     const now = saved.get(date(day))
     past.hidden = done || none || !now
@@ -392,48 +400,56 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     }
 
     closet.textContent = `Semua baju (${items.length})`
-    sound.replaceChildren(icon(soundOn() ? 'sound' : 'silent'))
-    sound.setAttribute('aria-label', soundOn() ? 'Matikan suara' : 'Nyalakan suara')
-    mix.replaceChildren(icon('shuffle'), held.size ? 'Acak sisanya' : 'Acak')
+    mix.textContent = KINDS.some(locked) ? 'Acak sisanya' : 'Acak'
     fit.disabled = !Object.keys(outfit).length
-    save.textContent = saving ? 'Menyimpan…' : done ? ({ 'Minggu ini': 'Kembali ke minggu ini', 'Minggu depan': 'Siapkan minggu depan' }[weekName(ahead())] ?? 'Siapkan minggu berikutnya')
-      : week0 === home ? `Simpan untuk ${DAYS[day]}` : `Simpan ${dayName(date(day))}`
+    // The heading and the circled date say which day.
+    save.textContent = saving ? 'Menempel…' : done ? ({ 'Minggu ini': 'Kembali ke minggu ini', 'Minggu depan': 'Siapkan minggu depan' }[weekName(ahead())] ?? 'Siapkan minggu berikutnya')
+      : 'Tempel'
     save.disabled = saving || (done ? later.disabled : !isComplete(outfit))
-    for (const e of [purpose, list, mix, fit]) e.hidden = done || none
-    when.hidden = actions.hidden = none
-    sound.hidden = none || done
+    for (const e of [purpose, manage, mix, fit, kinds]) e.hidden = done || none
+    book.classList.toggle('kosong', none)
+    month.textContent = none ? '' : `${done ? '' : `${dateOf(date(day))} `}${monthName(date(done ? 0 : day).slice(0, 7))}`
 
-    empty.hidden = !none && !done
     if (none) {
       const demo = el('button', { type: 'button' }, 'Pakai 18 baju contoh')
-      demo.onclick = () => void busy(demo, 'Menggantung baju…', async () => { await api.addSamples(); await room.reload() })
-      empty.replaceChildren(el('h1', {}, 'Relnya masih kosong'),
-        el('p', {}, 'Foto baju Anda satu per satu, digantung atau dibentangkan di kasur. Latarnya dihapus otomatis.'),
-        el('div', { className: 'aksi' }, el('button', { type: 'button', className: 'utama', onclick: () => add.click() }, 'Tambah baju'), demo))
+      demo.onclick = () => void busy(demo, 'Menempel baju…', async () => { await api.addSamples(); await room.reload() })
+      title.textContent = 'Bukunya masih kosong'
+      spread.replaceChildren(el('div', { className: 'mulai' },
+        el('p', {}, 'Foto baju Anda satu per satu, digantung atau dibentangkan di kasur. Latarnya dihapus otomatis, lalu bajunya jadi stiker di buku ini.'),
+        el('div', { className: 'aksi' }, el('button', { type: 'button', className: 'utama', onclick: () => add.click() }, 'Tambah baju'), demo)))
+      return
     }
-    recap.hidden = !done || none
-    if (done && !none) {
-      const planned = new Set(week.flat()), idle = items.filter(i => !planned.has(i.id) && i.fit !== 'sempit').map(i => i.name)
-      const names = idle.slice(0, 12).join(', ') + (idle.length > 12 ? `, dan ${idle.length - 12} lagi` : '')
+    drawChoices()
+    if (done) {
       const ready = DAYS.filter((_, d) => isComplete(outfitOf(d))).length, over = plus(week0, 4) < today()
-      empty.replaceChildren(el('h1', {}, over ? `${ready || 'Belum ada'} outfit tersimpan` : ready === 5 ? 'Senin sampai Jumat sudah siap' : 'Sisa minggu ini sudah siap'),
-        el('p', {}, over ? weekName(week0) : idle.length ? `Belum terpakai: ${names}.` : 'Semua baju yang muat terpakai.'),
-        el('p', {}, over ? 'Tekan satu hari untuk melihat, mengisi, atau mengubahnya.' : 'Tekan satu hari untuk mengubahnya.'))
-      recap.replaceChildren(el('ol', {}, ...DAYS.map((name, d) => el('li', {}, el('button', { type: 'button', onclick: () => { open(d); document.getElementById(`hari-${d}`)?.focus() } }, icon('hanger'), Object.keys(outfitOf(d)).length ? picture(outfitOf(d)) : el('span', { className: 'susunan' }), el('span', {}, `${name} ${dateOf(date(d))}`))))))
+      title.textContent = over ? `${ready || 'Belum ada'} outfit tersimpan` : ready === 5 ? 'Senin sampai Jumat siap' : 'Sisa minggu ini siap'
+      spread.replaceChildren(el('ol', { className: 'lima', aria: { label: 'Lima outfit minggu ini' } }, ...DAYS.map((name, d) => el('li', {}, el('button', {
+        type: 'button', aria: { label: `Buka ${name}` }, onclick: () => { open(d); document.getElementById(`hari-${d}`)?.focus() },
+      }, picture(outfitOf(d)), el('span', { className: 'pena' }, name.toLowerCase()))))))
+    } else {
+      // Only named when it is true for everything that is worn.
+      const pieces = Object.values(outfit), fits = occasion && pieces.length > 0 && pieces.every(i => i.occasions.includes(occasion))
+      title.textContent = !fits ? DAYS[day]! : `${DAYS[day]} ${['kantor', 'kondangan', 'pesta'].includes(occasion) ? 'ke ' : ''}${occasion}`
+      spread.replaceChildren(pieces.length ? collage(outfit, {
+        chosen, locked,
+        pick(k) {
+          chosen = chosen === k ? '' : k
+          group = chosen ? GROUPS.find(g => g.kinds.includes(k))!.name : ''
+          draw()
+          if (chosen) tray.scrollIntoView({ block: 'nearest' }) // on a phone it may be below the screen
+        },
+      }) : el('p', { className: 'mulai' }, 'Belum ada outfit. Pilih stiker, atau tekan Acak.'))
     }
-    if (focus) document.getElementById(focus)?.focus()
+    if (focus) {
+      const same = document.getElementById(focus) ?? document.getElementById(`pakai-${items.find(i => `baju-${i.id}` === focus)?.type}`)
+        ?? document.getElementById(`jenis-${group}`) // the button went together with its sticker
+      same?.focus({ preventScroll: true })
+    }
   }
 
-  sound.onclick = () => { setSound(!soundOn()); draw() }
-  const keys = (e: KeyboardEvent) => {
-    if (done || document.querySelector('dialog[open]') || (e.target as Element).matches('input,select')) return
-    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-    if (d) step(SLOTS[e.shiftKey ? 2 : 1]!, d)
-  }
-  addEventListener('keydown', keys)
   document.addEventListener('visibilitychange', awake)
   addEventListener('pageshow', awake)
   start()
   draw()
-  return () => { removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', awake); removeEventListener('pageshow', awake); scene.destroy() }
+  return () => { onePage.removeEventListener('change', arrange); document.removeEventListener('visibilitychange', awake); removeEventListener('pageshow', awake) }
 }

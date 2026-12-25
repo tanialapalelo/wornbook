@@ -1,14 +1,19 @@
 import { api, imageURL, type Details, type Fit, type Item, type Kind } from './api'
 import { busy, dialog, el, problem, select } from './dom'
 import { FITS, KIND_NAMES, type Room } from './room'
-import { label, OCCASIONS, occasionsOf } from './rules'
+import { kindFrom, label, OCCASIONS, occasionsOf } from './rules'
+import { setSound, soundOn } from './sound'
 
 /** The fields that describe a garment, for adding and for editing. */
-export function details(d: Details, items: Item[]) {
+export function details(d: Details, items: Item[], isNew = false) {
   const name = el('input', { type: 'text', value: d.name, maxLength: 60, required: true })
   const color = el('input', { type: 'text', value: d.color, maxLength: 30 })
   const type = select<Kind>('Jenis', KIND_NAMES, d.type)
   const fit = select<Fit>('Ukuran', FITS, d.fit)
+  // The first word usually says what it is; a choice made by hand stays.
+  let guess = isNew
+  type.onchange = () => { guess = false }
+  name.oninput = () => { if (guess) type.value = kindFrom(name.value) ?? type.value }
   const known = occasionsOf(items)
   const boxes = known.map(v => el('input', { type: 'checkbox', value: v, checked: d.occasions.includes(v) }))
   const node = el('div', { className: 'isian' },
@@ -24,7 +29,7 @@ export function details(d: Details, items: Item[]) {
     write(v: Partial<Details>) {
       if (v.name) name.value = v.name.slice(0, 60)
       if (v.color) color.value = v.color.slice(0, 30)
-      if (v.type) type.value = v.type
+      if (v.type) { type.value = v.type; guess = false }
       // Only the first three are recognised from a photo.
       if (v.occasions) for (const b of boxes) if ((OCCASIONS as readonly string[]).includes(b.value)) b.checked = v.occasions.includes(b.value)
     },
@@ -42,10 +47,10 @@ export function openCloset(room: Room, logout: () => void) {
     const note = (i: Item) => {
       if (i.fit !== 'muat') return i.fit === 'sempit' ? 'Sempit' : 'Longgar'
       const worn = room.week.filter(ids => ids.includes(i.id)).length
-      return worn ? `Dipakai ${worn} hari di minggu yang dibuka` : 'Belum dipakai di minggu yang dibuka'
+      return worn ? `Dipakai ${worn} hari` : ''
     }
     const cards = shown.map(i => el('button', { type: 'button', onclick: () => one(i) },
-      el('span', { className: 'foto' }, el('img', { src: imageURL(i.id), alt: '', loading: 'lazy' })), el('b', {}, i.name), el('small', {}, note(i))))
+      el('span', { className: 'foto' }, el('img', { src: imageURL(i.id), alt: '', loading: 'lazy' })), el('b', {}, i.name), !!note(i) && el('small', {}, note(i))))
     const samples = el('button', { type: 'button', className: 'tautan' }, 'Hapus baju contoh')
     let sure = false
     samples.onclick = () => {
@@ -56,13 +61,16 @@ export function openCloset(room: Room, logout: () => void) {
       }
       void busy(samples, 'Menghapus…', async () => { await api.removeSamples(); await room.reload(); overview() })
     }
+    const sound = el('button', { type: 'button', className: 'tautan', onclick: () => { setSound(!soundOn()); hear() } })
+    const hear = () => { sound.textContent = soundOn() ? 'Matikan suara' : 'Nyalakan suara' }
+    hear()
     body.replaceChildren(
       el('div', { className: 'saring' },
         select<Kind | ''>('Jenis', [['', 'Semua jenis'], ...KIND_NAMES], kind, v => { kind = v; overview() }),
         select<Fit | ''>('Ukuran', [['', 'Semua ukuran'], ...FITS], fit, v => { fit = v; overview() }),
         el('span', {}, `${shown.length} baju`)),
       shown.length ? el('div', { className: 'rak' }, ...cards) : el('p', {}, 'Tidak ada baju seperti ini.'),
-      el('div', { className: 'bawah' }, room.items.some(i => i.sample) && samples, el('button', { type: 'button', className: 'tautan', onclick: logout }, 'Keluar dari akun')))
+      el('div', { className: 'bawah' }, room.items.some(i => i.sample) && samples, sound, el('button', { type: 'button', className: 'tautan', onclick: logout }, 'Keluar dari akun')))
     cards[shown.findIndex(i => i.id === focus)]?.focus()
   }
 
