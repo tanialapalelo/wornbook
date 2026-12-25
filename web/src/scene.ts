@@ -123,17 +123,22 @@ export class Scene {
       const list = choice.filter(i => rowOf(i.type) === row).sort((a, b) => Number(a.type === 'terusan') - Number(b.type === 'terusan'))
       const same = list.length === r.list.length && list.every((i, k) => r.list[k]!.item.id === i.id)
       r.list = list.map(i => this.garments.get(i.id)!)
-      const n = r.list.length, k = r.list.findIndex(g => this.worn(g))
+      const n = r.list.length
       if (!n) continue
-      if (!same) r.at = r.to = Math.max(0, k)
-      // Nothing worn from this rail: the middle stays open between two places.
-      const place = k >= 0 ? k : Math.floor(r.to) + 0.5
-      const from = this.spinning && !this.fixed(row) ? r.at + Math.max(n, 5) : r.to
-      r.to = place + n * Math.round((from - place) / n)
+      if (!same) r.at = r.to = Math.max(0, r.list.findIndex(g => this.worn(g)))
+      this.home(r, this.spinning && !this.fixed(row) ? r.at + Math.max(n, 5) : r.to)
       r.fast = !this.spinning
     }
     this.spinning = false
     this.wake()
+  }
+
+  /** Brings what is worn to the middle, by the turn nearest to this place. */
+  private home(r: Rail, from: number) {
+    const n = r.list.length, k = r.list.findIndex(g => this.worn(g))
+    // Nothing worn from this rail: the middle stays open between two places.
+    const place = k >= 0 ? k : Math.floor(from) + 0.5
+    r.to = place + n * Math.round((from - place) / n)
   }
 
   /** What hangs next to the middle of the rail for this kind. */
@@ -424,7 +429,7 @@ export class Scene {
     const n = r.list.length
     if (!n) return
     this.wake()
-    if (!moved) { r.to = start; return }
+    if (!moved) return this.home(r, start) // not to the start itself: the outfit may have changed meanwhile
     const k = r.to = r.to > start ? Math.max(Math.round(r.to), Math.floor(start) + 1) : Math.min(Math.round(r.to), Math.ceil(start) - 1)
     const g = r.list[((k % n) + n) % n]!
     if (!this.worn(g)) this.events.wear(g.item)

@@ -188,6 +188,12 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   .minggu{padding:56px 12px 12px}
   .depan{grid-template-columns:minmax(0,1fr) minmax(320px,50%)}
 }
+@media(orientation:landscape) and (max-width:640px){
+  .ruang{grid-template-columns:minmax(0,1fr) 304px}
+  .kepala{padding:4px}
+  .kepala .merek,.kepala button .ikon{display:none}
+  .kepala button{padding:0 6px;font-size:14px}
+}
 @media(max-width:350px){
   .kepala .merek{font-size:0;gap:0}
 }

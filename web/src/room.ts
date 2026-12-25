@@ -251,6 +251,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
   function draw() {
     const { items, outfit, week } = room
+    for (const k of KINDS) if (!locked(k)) delete locks[k] // a lock ends when its piece leaves
     const none = !items.length, focus = document.activeElement?.id
     const held = new Set(KINDS.filter(locked))
     scene.show(items, outfit, choice(), locked('terusan') ? new Set([...held, 'bawahan']) : held)
