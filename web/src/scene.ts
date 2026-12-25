@@ -25,7 +25,7 @@ const LINE = {
   lantai: { y: 0, first: 0.44, next: 0.34, scale: 0.85, turn: -0.2 },
 }
 const WALL = -0.2
-const WALL_COLOR = '#93a488', BOARD_COLOR = '#e9ebe0', FLOOR_COLOR = '#b08d68'
+const WALL_COLOR = '#a2aa9b'
 /** How much of the wall is in view, in metres from top to bottom. */
 const VIEW = 2.12
 /** How many pictures stay loaded. */
@@ -65,6 +65,8 @@ export class Scene {
   private camera = new T.PerspectiveCamera(22, 1, 0.1, 30)
   private steel = new T.MeshStandardMaterial({ color: '#c4c7c9', metalness: 1, roughness: 0.24 })
   private wood = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, map: grain() })
+  private brass = new T.MeshStandardMaterial({ color: '#d0a868', metalness: 1, roughness: 0.3, envMapIntensity: 1.6 })
+  private low = new T.Group() // the lower rail, out of the way when no clothes hang
   private rings = {} as Record<Row, T.Group>
   private garments = new Map<number, Garment>()
   private rails = Object.fromEntries(ROWS.map(r => [r, { at: 0, to: 0, away: 0, open: 0, fast: false, list: [] }])) as unknown as Record<Row, Rail>
@@ -72,6 +74,8 @@ export class Scene {
   private spinning = false
   private outfit: Outfit = {}
   private half = 1 // half the width in view, in metres
+  private above = 0 // pixels under the top bar
+  private tall = 1 // pixels below it, which show VIEW metres
   private pull = 0
   private pulling = false
   private awake = 0
@@ -117,6 +121,7 @@ export class Scene {
       }
     }
     this.outfit = { ...outfit }
+    this.low.visible = choice.length > 0
     this.locked = locked
     for (const row of ROWS) {
       const r = this.rails[row]
@@ -181,13 +186,13 @@ export class Scene {
 
   // ---------- building ----------
 
-  /** A painted wall with a skirting board, a floor, and two wooden rails. */
+  /** A panelled plaster wall in one colour, oak boards, two brass rails, and late sun through a window. */
   private room() {
     const { scene } = this
-    scene.background = new T.Color('#b8c6a3')
+    scene.background = new T.Color(WALL_COLOR)
     const pmrem = new T.PMREMGenerator(this.renderer)
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environmentIntensity = 0.45
+    scene.environmentIntensity = 0.4
     pmrem.dispose()
 
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, material: T.Material) => {
@@ -197,14 +202,31 @@ export class Scene {
       scene.add(m)
       return m
     }
-    const paint = (color: string, roughness = 0.95) => new T.MeshStandardMaterial({ color, roughness })
-    box(14, 6, 0.1, 0, 3, WALL - 0.05, paint(WALL_COLOR)).castShadow = false
-    box(14, 0.11, 0.02, 0, 0.055, WALL + 0.01, paint(BOARD_COLOR, 0.6))
-    box(14, 0.1, 6, 0, -0.05, WALL + 3, paint(FLOOR_COLOR, 0.8)).castShadow = false
+    const wall = new T.MeshStandardMaterial({ color: WALL_COLOR, roughness: 0.96, map: plaster() })
+    const trim = new T.MeshStandardMaterial({ color: '#99a192', roughness: 0.75 })
+    box(12, 6, 0.1, 0, 3, WALL - 0.05, wall).castShadow = false
+    box(12, 0.15, 0.018, 0, 0.075, WALL + 0.009, trim)
+    box(12, 0.016, 0.028, 0, 0.156, WALL + 0.014, trim)
+    // Picture-frame mouldings: a wide one behind the outfit, narrower ones beside it.
+    for (const [x, w] of [[0, 1.5], [-1.36, 0.98], [1.36, 0.98], [-2.46, 0.98], [2.46, 0.98]] as const) {
+      const low = 0.29, high = 2.4
+      for (const [inset, thick, deep] of [[0, 0.02, 0.016], [0.028, 0.008, 0.009]] as const) {
+        const half = w / 2 - inset
+        for (const s of [-1, 1]) box(thick, high - low, deep, x + s * half, (low + high) / 2, WALL + deep / 2, trim)
+        box(half * 2, thick, deep, x, low + inset, WALL + deep / 2, trim)
+      }
+    }
+    const oak = boards()
+    box(12, 0.1, 6, 0, -0.05, WALL + 3, new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, map: oak, bumpMap: oak, bumpScale: 0.4 })).castShadow = false
 
+    scene.add(this.low)
     for (const y of [TOP, LOW]) {
-      this.rod([-7, y, 0], [7, y, 0], 0.014, this.wood)
-      for (const x of [-3, -1.5, 1.5, 3]) this.rod([x, y, WALL], [x, y, 0.004], 0.009, this.steel)
+      const parent = y === LOW ? this.low : scene
+      this.rod([-6, y, 0], [6, y, 0], 0.011, this.brass, parent)
+      for (const x of [-1.91, -0.81, 0.81, 1.91]) {
+        this.rod([x, y, WALL], [x, y, 0.004], 0.007, this.brass, parent)
+        this.rod([x, y, WALL], [x, y, WALL + 0.01], 0.019, this.brass, parent)
+      }
     }
     const red = new T.MeshStandardMaterial({ color: '#d2452d', roughness: 0.45 })
     for (const row of ROWS) {
@@ -221,26 +243,38 @@ export class Scene {
       scene.add(pair)
     }
 
-    const lamp = new T.DirectionalLight('#fff4e2', 2.5)
+    const sun = new T.SpotLight('#ffeedd', 1.7, 0, 0.26, 0.3, 0)
+    sun.position.set(-5.2, 4.6, 6.4)
+    sun.target.position.set(0.5, 1.15, WALL)
+    sun.map = panes()
+    sun.castShadow = true
+    sun.shadow.mapSize.set(1024, 1024)
+    sun.shadow.bias = -0.0012
+    sun.shadow.normalBias = 0.03
+    sun.shadow.radius = 5
+    Object.assign(sun.shadow.camera, { near: 3, far: 16 })
+    scene.add(sun, sun.target)
+
+    const lamp = new T.DirectionalLight('#fffaf3', 1.8)
     lamp.position.set(-1.5, 3.6, 5.2)
     lamp.target.position.set(0, 0.9, 0)
     lamp.castShadow = true
     lamp.shadow.mapSize.set(2048, 2048)
-    lamp.shadow.bias = -0.0005
-    lamp.shadow.normalBias = 0.01
+    lamp.shadow.bias = -0.002
+    lamp.shadow.normalBias = 0.03
     lamp.shadow.radius = 9
-    lamp.shadow.intensity = 0.6
-    Object.assign(lamp.shadow.camera, { left: -2.6, right: 2.6, top: 2, bottom: -2, near: 0.5, far: 12 })
-    scene.add(lamp, lamp.target, new T.HemisphereLight('#ffffff', '#d8cfc0', 1.0))
+    lamp.shadow.intensity = 0.55
+    Object.assign(lamp.shadow.camera, { left: -3.2, right: 3.2, top: 2, bottom: -2, near: 0.5, far: 12 })
+    scene.add(lamp, lamp.target, new T.HemisphereLight('#ffffff', '#dcd6cb', 0.95))
   }
 
-  private rod(from: [number, number, number], to: [number, number, number], r: number, material: T.Material) {
+  private rod(from: [number, number, number], to: [number, number, number], r: number, material: T.Material, parent: T.Object3D) {
     const a = new T.Vector3(...from), b = new T.Vector3(...to)
-    const m = new T.Mesh(new T.CylinderGeometry(r, r, a.distanceTo(b), 16), material)
+    const m = new T.Mesh(new T.CylinderGeometry(r, r, a.distanceTo(b), 24), material)
     m.position.copy(a).lerp(b, 0.5)
     m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.sub(a).normalize())
     m.castShadow = true
-    this.scene.add(m)
+    parent.add(m)
   }
 
   private hanger(kind: Kind, w: number) {
@@ -357,7 +391,8 @@ export class Scene {
       const hit = hits.find(solid) ?? hits.find(h => this.worn(garmentOf(h)))
       return hit && garmentOf(hit)
     }
-    const rowAt = (y: number): Row => {
+    const rowAt = (e: MouseEvent): Row => {
+      const y = (e.clientY - canvas.getBoundingClientRect().top - this.above) / this.tall
       // The edges between rows, as heights in the room.
       const height = this.camera.position.y + VIEW * (0.5 - y)
       return height > LOW + 0.02 ? 'atas' : height > 0.26 ? 'bawah' : 'lantai'
@@ -369,7 +404,7 @@ export class Scene {
       if (drag || !e.isPrimary || e.button !== 0) return
       canvas.setPointerCapture(e.pointerId)
       const garment = under(e), coat = garment?.item.type === 'luaran'
-      const row = coat ? undefined : garment ? rowOf(garment.item.type) : rowAt(place(e).y)
+      const row = coat ? undefined : garment ? rowOf(garment.item.type) : rowAt(e)
       drag = { id: e.pointerId, x: e.clientX, far: 0, start: row ? this.rails[row].to : 0, garment, row }
       this.wake()
     }, opt)
@@ -407,7 +442,7 @@ export class Scene {
     let wheel: ReturnType<typeof setTimeout> | undefined, from = 0
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
-      const row = rowAt(place(e).y), r = this.rails[row]
+      const row = rowAt(e), r = this.rails[row]
       if (this.fixed(row) || !r.list.length) return
       if (!wheel) from = r.to
       this.turn(r, r.to + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.006)
@@ -436,7 +471,7 @@ export class Scene {
     this.wake()
   }
   /** How far to pull for the next piece, in pixels. */
-  private pitch() { return this.canvas.clientHeight / VIEW * 0.36 }
+  private pitch() { return this.tall / VIEW * 0.36 }
   private worn(g: Garment) { return this.outfit[g.item.type]?.id === g.item.id }
   private fixed(row: Row) { return [...this.locked].some(k => rowOf(k) === row) }
 
@@ -447,8 +482,14 @@ export class Scene {
     if (!width || !height) return
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.setSize(width, height, false)
-    this.camera.aspect = width / height
-    this.half = VIEW / 2 * this.camera.aspect
+    // The panel and the top bar lie over the room, as wide as its padding says.
+    // The outfit hangs in the middle of what they leave free.
+    const { paddingTop, paddingRight } = getComputedStyle(this.canvas.parentElement!)
+    const above = this.above = parseFloat(paddingTop), right = parseFloat(paddingRight)
+    this.tall = height - above
+    this.camera.aspect = width / this.tall
+    this.half = VIEW / 2 * (width - right) / this.tall
+    this.camera.setViewOffset(width, this.tall, right / 2, -above, width, height)
     this.camera.position.set(0, VIEW / 2 - 0.1, VIEW / 2 / Math.tan(T.MathUtils.degToRad(11)))
     this.camera.updateProjectionMatrix()
     this.wake()
@@ -538,7 +579,7 @@ function grain() {
   c.width = 64
   c.height = 512
   const x = c.getContext('2d')!
-  x.fillStyle = '#a9713f'
+  x.fillStyle = '#b98a58'
   x.fillRect(0, 0, 64, 512)
   for (let i = 0; i < 90; i++) {
     x.fillStyle = `rgba(${i % 3 ? '92,52,22' : '214,160,104'},${0.05 + Math.random() * 0.16})`
@@ -549,3 +590,79 @@ function grain() {
   map.wrapS = map.wrapT = T.RepeatWrapping
   return map
 }
+
+function texture(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void, repeat?: [number, number]) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  draw(c.getContext('2d')!)
+  const map = new T.CanvasTexture(c)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 8
+  if (repeat) {
+    map.wrapS = map.wrapT = T.RepeatWrapping
+    map.repeat.set(...repeat)
+  }
+  return map
+}
+/** The same numbers every time, so the wall looks the same on every visit. */
+function dice(seed = 7) {
+  return () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+}
+
+/** Limewash: soft clouds from wide brush strokes that cross each other. */
+const plaster = () => texture(1024, 1024, x => {
+  const r = dice()
+  // Stamped, not drawn anew each time: browsers dither gradients, and hundreds of them add up to a grid.
+  const brush = (color: string) => {
+    const c = document.createElement('canvas'), b = c.getContext('2d')!, g = b.createRadialGradient(128, 128, 0, 128, 128, 128)
+    c.width = c.height = 256
+    g.addColorStop(0, `rgba(${color},1)`)
+    g.addColorStop(1, `rgba(${color},0)`)
+    b.fillStyle = g
+    b.fillRect(0, 0, 256, 256)
+    return c
+  }
+  const light = brush('255,255,255'), dark = brush('150,148,140')
+  x.fillStyle = '#f1f0ec'
+  x.fillRect(0, 0, 1024, 1024)
+  for (let i = 0; i < 700; i++) {
+    const w = 60 + r() * 150, lit = r() < 0.5, px = r() * 1024, py = r() * 1024, turn = (r() < 0.5 ? 0.7 : -0.7) + r() * 0.7 - 0.35
+    x.globalAlpha = lit ? 0.09 : 0.05
+    for (const [dx, dy] of [[0, 0], [1024, 0], [-1024, 0], [0, 1024], [0, -1024]] as const) {
+      x.save()
+      x.translate(px + dx, py + dy)
+      x.rotate(turn)
+      x.drawImage(lit ? light : dark, -w, -w * 0.3, w * 2, w * 0.6)
+      x.restore()
+    }
+  }
+}, [5, 2.5])
+
+/** Oak boards that run towards the viewer. */
+const boards = () => texture(1024, 1024, x => {
+  const r = dice(11), n = 8, w = 1024 / n
+  for (let b = 0; b < n; b++) {
+    const shade = r()
+    x.fillStyle = `rgb(${176 + shade * 24},${138 + shade * 22},${98 + shade * 20})`
+    x.fillRect(b * w, 0, w, 1024)
+    for (let i = 0; i < 70; i++) {
+      x.fillStyle = `rgba(${r() < 0.6 ? '104,70,38' : '226,190,146'},${0.03 + r() * 0.1})`
+      x.fillRect(b * w + r() * w, r() * 1024 - 300, 1 + r() * 2, 200 + r() * 800)
+    }
+    x.fillStyle = 'rgba(58,36,18,.75)'
+    x.fillRect(b * w, 0, 3, 1024)
+    x.fillRect(b * w, r() * 1000, w, 3)
+  }
+}, [10, 5])
+
+/** What a tall window lets through. Drawn very small: enlarging it makes the edges soft. */
+const panes = () => texture(64, 64, x => {
+  x.fillStyle = '#000'
+  x.fillRect(0, 0, 64, 64)
+  x.fillStyle = '#fff'
+  for (let c = 0; c < 2; c++) for (let r = 0; r < 4; r++) x.fillRect(21 + c * 12, 11 + r * 11, 10, 9)
+})

@@ -1,7 +1,7 @@
 @import "@fontsource-variable/schibsted-grotesk";
 :root{
   --kertas:#fbfbf7;--angkat:#f0f2ea;--garis:rgb(32 41 31/.12);
-  --teks:#20291f;--teks2:#556053;--dinding:#b8c6a3;--merah:#c23b24;
+  --teks:#20291f;--teks2:#556053;--dinding:#b9bfa9;--merah:#c23b24;
   --gerak:140ms cubic-bezier(.22,1,.36,1);
 }
 *{box-sizing:border-box}
@@ -32,15 +32,15 @@ small{font-size:14px;color:var(--teks2)}
 }
 
 /* ruang ganti */
-.ruang{height:100dvh;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) 384px;overflow:hidden;background:var(--dinding)}
-main{grid-area:1/1;position:relative;min-width:0;min-height:0}
+.ruang{height:100dvh;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) 396px;overflow:hidden;background:var(--dinding)}
+main{grid-area:1/1/2/3;position:relative;min-width:0;min-height:0;padding:0 396px 0 0}
 main>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
 main>canvas:active{cursor:grabbing}
 .kepala{grid-area:1/1;z-index:1;align-self:start;display:flex;align-items:center;gap:4px;padding:12px 16px 12px 24px}
 .kepala .merek{margin-right:auto}
 .kepala button{white-space:nowrap;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:8px;font-weight:500}
 .suara{position:absolute;left:16px;bottom:12px;width:44px;height:44px;display:grid;place-items:center;padding:0}
-aside{grid-area:1/2;background:var(--kertas);display:flex;flex-direction:column;gap:20px;padding:20px 24px 24px;overflow:auto}
+aside{grid-area:1/2;z-index:1;margin:12px 12px 12px 0;border-radius:16px;box-shadow:0 1px 2px rgb(32 41 31/.12),0 12px 32px rgb(32 41 31/.14);background:var(--kertas);display:flex;flex-direction:column;gap:20px;padding:16px 24px 24px;overflow:auto}
 nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 -8px}
 nav{white-space:nowrap}
 .waktu{display:grid;gap:4px}
@@ -73,16 +73,18 @@ nav button[aria-current=true]{background:var(--dinding);color:var(--teks);font-w
 .kunci{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:8px;color:var(--teks2)}
 .kunci[aria-pressed=true]{background:var(--merah);color:#fff}
 .terkunci .panah{visibility:hidden}
-aside>.aksi{margin-top:auto}
+aside>.aksi{position:sticky;bottom:-24px;margin:auto 0 -24px;padding:8px 0 24px;background:var(--kertas)}
 aside>.aksi>button{flex:1 0 auto}
 aside>.aksi>.utama{flex:1 0 100%}
 .kosong{display:grid;gap:12px;margin:auto 0}
 .kosong .aksi{margin-top:8px}
-.minggu{position:absolute;inset:0;background:var(--dinding);padding:72px 24px 24px;overflow:auto;container-type:size}
-.minggu ol{list-style:none;margin:0;padding:0;height:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-content:safe center}
-.minggu li{padding-top:4px;border-top:8px solid #a9713f;margin:0 -5px}
-.minggu button{width:100%;display:grid;gap:12px;justify-items:center;padding:0;font-weight:500}
-.minggu .susunan{height:auto;width:min(100%,max(64px,calc((100cqh - 56px)/1.9)))}
+/* The rail behind is part of the room: it hangs at 14.2% of the free height. */
+.minggu{position:absolute;inset:0;padding:inherit;overflow:hidden}
+.minggu ol{container-type:size;list-style:none;margin:0;padding:0 16px;height:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.minggu li{padding-top:calc(14.2cqh + 6px)}
+.minggu button{position:relative;width:100%;display:grid;gap:16px;justify-items:center;padding:0;font-weight:500}
+.minggu button>.ikon{position:absolute;top:-15px;left:50%;width:44px;height:44px;margin-left:-22px;stroke-width:1.1;color:#6d5a3a}
+.minggu .susunan{height:auto;width:min(100%,38cqh,(85.8cqh - 60px)/1.9);margin-top:12px;filter:drop-shadow(8px 12px 8px rgb(38 42 28/.3))}
 
 /* jendela */
 dialog{width:min(1040px,calc(100vw - 48px));height:min(840px,calc(100dvh - 48px));max-width:none;max-height:none;border:0;padding:0;border-radius:16px;color:inherit;background:var(--kertas)}
@@ -126,8 +128,9 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
 .bulan h2{margin:0;font-size:18px;font-weight:500;min-width:168px;text-align:center}
 .kalender{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .kalender .hari{font-size:14px;color:var(--teks2);padding-left:8px}
-.kalender button{width:100%;height:100%;min-height:64px;padding:8px;display:flex;flex-direction:column;gap:4px;border-radius:10px;text-align:left;background:var(--angkat)}
+.kalender button{width:100%;height:100%;min-height:64px;padding:8px;display:flex;flex-direction:column;gap:4px;border-radius:10px;text-align:left;border:1px solid var(--garis)}
 .kalender button:has(.susunan){background:var(--dinding)}
+.kalender button .susunan{filter:drop-shadow(3px 4px 3px rgb(38 42 28/.25))}
 .kalender span:first-child{font-size:14px;font-weight:500}
 .kalender [aria-current]>span:first-child{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 .kalender .susunan{height:auto;width:min(100%,72px);margin:0 auto}
@@ -151,9 +154,10 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
 .tetap{position:sticky;bottom:-32px;margin-bottom:-32px;padding:12px 0 24px;background:var(--kertas)}
 
 /* masuk */
-.depan{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 440px;background:var(--dinding)}
-.depan>img{width:100%;height:100dvh;object-fit:cover;object-position:50% 40%}
-.masuk{background:var(--kertas);padding:24px 40px;display:grid;gap:16px;align-content:center}
+.depan{position:relative;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 440px;overflow:hidden;background:var(--dinding)}
+/* Wider than the page, so the outfit stands in the middle of what the form leaves free. */
+.depan>img{position:absolute;left:-440px;width:calc(100% + 440px);height:100%;object-fit:cover;object-position:50% 0}
+.masuk{grid-column:2;z-index:1;margin:12px 12px 12px 0;border-radius:16px;box-shadow:0 1px 2px rgb(32 41 31/.12),0 12px 32px rgb(32 41 31/.14);background:var(--kertas);padding:24px 40px;display:grid;gap:16px;align-content:center}
 .masuk .merek{margin-bottom:32px}
 .masuk h1{font-size:36px}
 .masuk .utama{margin-top:8px}
@@ -162,10 +166,10 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   .ruang{grid-template:auto minmax(200px,1fr) auto/minmax(0,1fr);overflow:hidden auto}
   .kepala{grid-area:1/1;padding:4px 4px 4px 16px;padding-top:max(4px,env(safe-area-inset-top))}
   .kepala button{padding:0 8px;font-size:15px}
-  main{grid-area:2/1}
+  main{grid-area:1/1/3/2;padding:calc(max(4px,env(safe-area-inset-top)) + 48px) 0 0}
   .suara{left:4px;bottom:4px}
-  aside{grid-area:3/1;gap:8px;padding:8px 16px 0;overflow:visible}
-  aside>.aksi{position:sticky;bottom:0;padding:8px 0 calc(12px + env(safe-area-inset-bottom));background:var(--kertas)}
+  aside{grid-area:3/1;margin:0;border-radius:0;box-shadow:none;gap:8px;padding:8px 16px 0;overflow:visible}
+  aside>.aksi{bottom:0;margin-bottom:0;padding:8px 0 calc(12px + env(safe-area-inset-bottom))}
   nav button{padding:8px 0;min-height:44px;align-content:center}
   nav .susunan{display:none}
   .acara>div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
@@ -176,10 +180,12 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   aside>.aksi>button,aside>.aksi>.utama{flex:1 1 auto;padding:0 12px;white-space:nowrap}
   .pesan{bottom:auto;top:64px}
   .kosong{padding:16px 0}
-  .minggu{padding:8px 0 16px 16px}
   .kalender{gap:4px}
   .kalender button{padding:4px}
-  .minggu ol{grid-template-columns:repeat(5,44%);overflow-x:auto}
+  .minggu ol{grid-template-columns:repeat(5,34%);overflow:auto hidden;padding:0 16px}
+  .minggu button{gap:4px;font-size:14px}
+  .minggu .susunan{margin-top:4px}
+  .minggu button>.ikon{top:-9px;width:28px;height:28px;margin-left:-14px}
   dialog{width:100vw;height:100dvh;border-radius:0}
   dialog>header{padding:8px 8px 8px 16px}
   .isi{padding:8px 16px 32px}
@@ -190,27 +196,32 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   .kartu .isian{grid-template-columns:minmax(0,1fr)}
   .rak{grid-template-columns:repeat(2,minmax(0,1fr))}
   .depan{grid-template:34dvh auto/minmax(0,1fr)}
-  .depan>img{height:34dvh}
-  .masuk{padding:24px 20px 32px;align-content:start}
+  .depan>img{position:static;width:100%;height:34dvh;min-width:0}
+  .masuk{grid-column:1;margin:0;border-radius:0;box-shadow:none;padding:24px 20px 32px;align-content:start}
   .masuk .merek{margin-bottom:0}
   .masuk h1{font-size:28px}
 }
 @media(orientation:landscape) and (max-width:860px),(orientation:landscape) and (max-height:560px){
   .ruang{grid-template-columns:minmax(0,1fr) 336px}
+  main{grid-area:1/1;padding:0}
   .kepala{padding:4px 8px 4px 12px}
   .kepala .merek{font-size:0;gap:0}
   .acara>div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .kepala button{padding:0 8px;font-size:15px}
-  aside{gap:8px;padding:8px 16px 0}
+  aside{margin:0;border-radius:0;gap:8px;padding:8px 16px 0}
   nav button{padding:8px 0;min-height:44px;align-content:center}
   nav .susunan{display:none}
   .baris{min-height:56px}
   .kecil{height:48px}
   .kecil img{max-height:48px}
-  aside>.aksi{position:sticky;bottom:0;padding:8px 0 12px;background:var(--kertas)}
+  aside>.aksi{bottom:0;margin-bottom:0;padding:8px 0 12px}
   aside>.aksi>button,aside>.aksi>.utama{flex:1 1 auto;padding:0 12px;white-space:nowrap}
-  .minggu{padding:56px 12px 12px}
+  .minggu ol{padding:0 12px;gap:4px}
+  .minggu button{gap:4px;font-size:14px}
+  .minggu button>.ikon{top:-9px;width:28px;height:28px;margin-left:-14px}
+  .minggu .susunan{margin-top:4px}
   .depan{grid-template-columns:minmax(0,1fr) minmax(320px,50%)}
+  .depan>img{left:calc(-1*max(320px,50%));width:calc(100% + max(320px,50%))}
 }
 @media(orientation:landscape) and (max-width:640px){
   .ruang{grid-template-columns:minmax(0,1fr) 304px}
