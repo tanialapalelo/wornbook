@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -32,9 +33,13 @@ const (
 	bodySide = 1280
 	maxName  = 60
 	maxColor = 30
+
+	maxOccasion  = 24
+	maxOccasions = 12
 )
 
-// The values the database accepts.
+// The values the database accepts. Occasions are only where everyone starts:
+// more can be made, see SetOccasion.
 var (
 	Types     = []string{"atasan", "bawahan", "terusan", "luaran", "sepatu"}
 	Occasions = []string{"kantor", "santai", "kondangan"}
@@ -95,13 +100,37 @@ func (d *Details) clean() error {
 		return InvalidError("ukuran tidak dikenal")
 	}
 	chosen := []string{}
-	for _, o := range Occasions {
-		if slices.Contains(d.Occasions, o) {
+	for _, o := range d.Occasions {
+		o, err := cleanOccasion(o)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(chosen, o) {
 			chosen = append(chosen, o)
 		}
 	}
+	if len(chosen) > maxOccasions {
+		return errOccasions
+	}
 	d.Occasions = chosen
 	return nil
+}
+
+const errOccasions = InvalidError("paling banyak 12 acara")
+
+// cleanOccasion writes a name one way, so "Olahraga " and "olahraga" are one.
+func cleanOccasion(name string) (string, error) {
+	name = strings.ToLower(strings.Join(strings.Fields(name), " "))
+	odd := func(r rune) bool { return r == utf8.RuneError || !unicode.IsPrint(r) }
+	switch n := utf8.RuneCountInString(name); {
+	case n == 0 || n > maxOccasion:
+		return "", InvalidError("nama acara harus 1 sampai 24 huruf")
+	case strings.ContainsFunc(name, odd):
+		return "", InvalidError("nama acara berisi huruf yang tidak dikenal")
+	case name == "semua":
+		return "", InvalidError("\"Semua\" sudah dipakai, pilih nama lain")
+	}
+	return name, nil
 }
 
 // Items lists a wardrobe, oldest first.
@@ -233,6 +262,31 @@ func (s *Service) Update(ctx context.Context, user, id int64, d Details) error {
 	tag, err := s.db.Exec(ctx, `UPDATE items SET name = $3, type = $4, color = $5, occasions = $6, fit = $7
 		WHERE id = $2 AND user_id = $1`, user, id, d.Name, d.Type, d.Color, d.Occasions, d.Fit)
 	return affected(tag, err)
+}
+
+// SetOccasion makes exactly these garments suit an occasion. An occasion
+// exists as long as something suits it, so an empty list removes it.
+func (s *Service) SetOccasion(ctx context.Context, user int64, name string, ids []int64) error {
+	name, err := cleanOccasion(name)
+	if err != nil {
+		return err
+	}
+	if len(ids) > MaxItems {
+		return InvalidError("terlalu banyak baju")
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var others int
+		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT o) FROM items, unnest(occasions) o WHERE user_id = $1 AND o <> $2`,
+			user, name).Scan(&others); err != nil {
+			return err
+		}
+		if len(ids) > 0 && others >= maxOccasions {
+			return errOccasions
+		}
+		_, err := tx.Exec(ctx, `UPDATE items SET occasions = CASE WHEN id = ANY($3) THEN array_append(occasions, $2) ELSE array_remove(occasions, $2) END
+			WHERE user_id = $1 AND (id = ANY($3)) <> ($2 = ANY(occasions))`, user, name, append([]int64{}, ids...))
+		return err
+	})
 }
 
 // Delete removes one garment, also from the week plan, and the try-ons that

@@ -82,6 +82,16 @@ func (d Deps) updateItem(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (d Deps) setOccasion(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name  string  `json:"name"`
+		Items []int64 `json:"items"`
+	}
+	if readJSON(w, r, &in) {
+		d.done(w, r, d.Wardrobe.SetOccasion(r.Context(), userID(r), in.Name, in.Items))
+	}
+}
+
 func (d Deps) deleteItem(w http.ResponseWriter, r *http.Request) {
 	d.done(w, r, d.Wardrobe.Delete(r.Context(), userID(r), pathID(r)))
 }

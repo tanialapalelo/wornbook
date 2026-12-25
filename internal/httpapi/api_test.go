@@ -210,11 +210,49 @@ func TestOneUserNeverReachesAnother(t *testing.T) {
 	a.want(200, "GET", fmt.Sprintf("/api/tryon/%d/image", made.ID), "")
 }
 
+func TestOwnOccasions(t *testing.T) {
+	as := setup(t, nil)
+	a, b := as("a@example.com"), as("b@example.com")
+	top, skirt := a.add("Kaus", "atasan"), a.add("Rok", "bawahan")
+	theirs := b.add("Jaket", "luaran")
+	set := func(want int, name string, ids ...int64) {
+		t.Helper()
+		in, _ := json.Marshal(map[string]any{"name": name, "items": ids})
+		a.want(want, "PUT", "/api/occasions", string(in))
+	}
+	has := func(n int, name string) {
+		t.Helper()
+		if got := strings.Count(a.want(200, "GET", "/api/items", ""), `"`+name+`"`); got != n {
+			t.Errorf("%d clothes suit %q, want %d", got, name, n)
+		}
+	}
+	set(204, " Olahraga ", top, skirt, theirs)
+	has(2, "olahraga")
+	if got := b.want(200, "GET", "/api/items", ""); strings.Contains(got, "olahraga") {
+		t.Errorf("another user's clothes changed: %s", got)
+	}
+	set(204, "olahraga", skirt)
+	has(1, "olahraga")
+	has(2, "kantor")
+	set(204, "olahraga")
+	has(0, "olahraga")
+
+	set(400, "", top)
+	set(400, "Semua", top)
+	set(400, strings.Repeat("a", 25), top)
+	set(400, "a\u202eb", top)
+	for n := range 11 {
+		set(204, fmt.Sprintf("acara %d", n), top)
+	}
+	set(400, "satu lagi", top)
+	set(204, "acara 3", top, skirt)
+}
+
 func TestItemsAndWeek(t *testing.T) {
 	c := setup(t, nil)("a@example.com")
 	id := c.add("  Kemeja <b>putih</b> ", "atasan")
-	c.want(204, "PUT", fmt.Sprintf("/api/items/%d", id), `{"name":"Kemeja putih","type":"atasan","color":"putih","occasions":["santai","aneh"],"fit":"sempit"}`)
-	if got := c.want(200, "GET", "/api/items", ""); !strings.Contains(got, `"occasions":["santai"],"fit":"sempit"`) {
+	c.want(204, "PUT", fmt.Sprintf("/api/items/%d", id), `{"name":"Kemeja putih","type":"atasan","color":"putih","occasions":["santai"," Olah  Raga","olah raga"],"fit":"sempit"}`)
+	if got := c.want(200, "GET", "/api/items", ""); !strings.Contains(got, `"occasions":["santai","olah raga"],"fit":"sempit"`) {
 		t.Errorf("items = %s", got)
 	}
 	c.want(204, "PUT", "/api/week/3", fmt.Sprintf("[%d,%d]", id, id))

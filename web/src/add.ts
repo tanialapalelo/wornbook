@@ -13,7 +13,7 @@ export function openAdd(room: Room, tagging: boolean) {
   const all = el('button', { type: 'button', className: 'utama', hidden: true })
   const body = el('div', { className: 'isi' },
     el('p', {}, 'Satu baju per foto, digantung atau dibentangkan. Boleh pilih banyak foto sekaligus.'),
-    el('label', { className: 'pilih' }, 'Pilih foto', input),
+    el('label', { className: 'pilih utama' }, 'Pilih foto', input),
     el('small', {}, tagging
       ? 'Latar dihapus di perangkat ini. Potongan bajunya, tanpa latar, dikirim ke Claude untuk diberi nama.'
       : 'Latar dihapus di perangkat ini. Yang disimpan hanya potongan bajunya, kecuali Anda memilih foto utuh.'),
@@ -57,7 +57,7 @@ export function openAdd(room: Room, tagging: boolean) {
     const show = () => { const url = URL.createObjectURL(picture); urls.push(url); img.src = url }
     show()
 
-    const form = details({ name: '', type: 'atasan', color: '', occasions: ['kantor', 'santai'], fit: 'muat' })
+    const form = details({ name: '', type: 'atasan', color: '', occasions: ['kantor', 'santai'], fit: 'muat' }, room.items)
     const save = el('button', { className: 'utama' }, 'Simpan')
     const swap = el('button', { type: 'button' }, 'Pakai foto utuh')
     swap.onclick = () => {

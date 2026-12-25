@@ -3,12 +3,12 @@ import { openAdd } from './add'
 import { openCloset } from './closet'
 import { busy, el, problem, say, select } from './dom'
 import { icon } from './icons'
-import { DAYS, fill, isComplete, KINDS, putOn, shuffle, suits, toOutfit, useCount, type Outfit, type Pins } from './rules'
+import { openOccasions } from './occasions'
+import { DAYS, fill, isComplete, KINDS, label, occasionsOf, putOn, shuffle, suits, toOutfit, useCount, type Outfit, type Pins } from './rules'
 import { Scene } from './scene'
 import { play, setSound, soundOn } from './sound'
 import { openTryOn } from './tryon'
 
-export const OCCASIONS = [['kantor', 'Kantor'], ['santai', 'Santai'], ['kondangan', 'Kondangan']] as const
 export const FITS = [['muat', 'Muat'], ['sempit', 'Sempit'], ['longgar', 'Longgar']] as const
 export const KIND_NAMES = [['atasan', 'Atasan'], ['bawahan', 'Bawahan'], ['terusan', 'Terusan'], ['luaran', 'Luaran'], ['sepatu', 'Sepatu']] as const
 
@@ -20,6 +20,8 @@ export interface Room {
   reload(): Promise<void>
   update(item: Item, change: Partial<Item>): Promise<void>
   remove(item: Item): Promise<void>
+  /** Makes exactly these clothes suit an occasion, and goes there. */
+  setOccasion(name: Occasion, ids: number[]): Promise<void>
   wear(item: Item): void
 }
 
@@ -70,6 +72,8 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
   const days = el('nav', { aria: { label: 'Hari' } })
   const purpose = el('div', { className: 'acara', aria: { role: 'group', label: 'Untuk acara' } })
+  const chips = el('div')
+  purpose.append(chips, el('button', { type: 'button', className: 'panah', title: 'Tambah atau atur acara', aria: { label: 'Tambah atau atur acara' }, onclick: () => openOccasions(room) }, icon('plus')))
   const list = el('div', { className: 'dipakai' })
   const mix = el('button', { type: 'button', onclick: () => { mixUp(); draw() } })
   const fit = el('button', { type: 'button', onclick: () => openTryOn(room.outfit) }, 'Coba di saya')
@@ -113,6 +117,12 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       if (done && !weekReady()) start()
       draw()
     },
+    async setOccasion(name, ids) {
+      await api.setOccasion(name, ids)
+      room.items = room.items.map(i => ({ ...i, occasions: [...i.occasions.filter(o => o !== name), ...(ids.includes(i.id) ? [name] : [])] }))
+      room.outfit = toOutfit(Object.values(room.outfit).map(i => i.id), room.items)
+      choose(ids.length ? name : occasion === name ? '' : occasion)
+    },
     wear(item) {
       if (done) room.outfit = outfitOf(day)
       done = false
@@ -140,6 +150,14 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     if (!isComplete(room.outfit)) {
       say(occasion ? `Belum cukup baju yang muat untuk ${occasion}. Tambah baju, atau pilih acara lain.` : 'Belum cukup baju yang muat. Perlu atasan dan bawahan, atau satu terusan.')
     }
+  }
+
+  function choose(o: Occasion | '') {
+    occasion = o
+    const wrong = KINDS.some(k => room.outfit[k] && !locked(k) && !suits(room.outfit[k], o))
+    if (!done && (wrong || !isComplete(room.outfit))) mixUp()
+    draw()
+    chips.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   /** The next or previous piece of one row; optional rows also have "none". */
@@ -242,13 +260,12 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       return el('button', { type: 'button', id: `hari-${d}`, aria: { current: String(current), label: `${name}, ${planned ? 'outfit siap' : 'belum ada outfit'}` }, onclick: () => open(d) },
         planned ? picture(o) : el('span', { className: 'susunan' }, icon('hanger')), name.slice(0, 3))
     }))
-    purpose.replaceChildren(...([...OCCASIONS, ['', 'Semua']] as const).map(([v, text]) =>
-      el('button', { type: 'button', id: `acara-${v}`, aria: { pressed: String(v === occasion) }, onclick: () => {
-        occasion = v
-        const wrong = KINDS.some(k => outfit[k] && !locked(k) && !suits(outfit[k], v))
-        if (wrong || !isComplete(outfit)) mixUp()
-        draw()
-      } }, text)))
+    const known = occasionsOf(items), scrolled = chips.scrollLeft
+    if (occasion && !known.includes(occasion)) occasion = ''
+    chips.replaceChildren(...['', ...known].map(o => el('button', {
+      type: 'button', id: `acara-${o}`, aria: { pressed: String(o === occasion) }, onclick: () => choose(o),
+    }, o ? label(o) : 'Semua')))
+    chips.scrollLeft = scrolled
 
     const used = new Map<number, string>()
     week.forEach((ids, d) => { if (d !== day) for (const id of ids) used.set(id, DAYS[d]!) })

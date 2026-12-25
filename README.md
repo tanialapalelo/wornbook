@@ -9,6 +9,8 @@ Indonesian.
   to change it, lock what you like and shuffle the rest. A lock belongs to that
   one piece. Clothes marked too small stay out of the way, and what you wore
   least this week comes first.
+- **Occasions**: office, casual and weddings to start with; add your own and tick
+  the clothes that suit it.
 - **Coba di saya** (optional): draws the outfit on your own photo with Google
   Gemini. Needs an API key and costs a few cents per picture.
 - **Automatic details** (optional): Claude names and sorts new clothes.

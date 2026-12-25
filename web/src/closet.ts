@@ -1,29 +1,32 @@
-import { api, imageURL, type Details, type Fit, type Item, type Kind, type Occasion } from './api'
+import { api, imageURL, type Details, type Fit, type Item, type Kind } from './api'
 import { busy, dialog, el, problem, select } from './dom'
-import { FITS, KIND_NAMES, OCCASIONS, type Room } from './room'
+import { FITS, KIND_NAMES, type Room } from './room'
+import { label, OCCASIONS, occasionsOf } from './rules'
 
 /** The fields that describe a garment, for adding and for editing. */
-export function details(d: Details) {
+export function details(d: Details, items: Item[]) {
   const name = el('input', { type: 'text', value: d.name, maxLength: 60, required: true })
   const color = el('input', { type: 'text', value: d.color, maxLength: 30 })
   const type = select<Kind>('Jenis', KIND_NAMES, d.type)
   const fit = select<Fit>('Ukuran', FITS, d.fit)
-  const boxes = OCCASIONS.map(([v]) => el('input', { type: 'checkbox', value: v, checked: d.occasions.includes(v) }))
+  const known = occasionsOf(items)
+  const boxes = known.map(v => el('input', { type: 'checkbox', value: v, checked: d.occasions.includes(v) }))
   const node = el('div', { className: 'isian' },
     el('label', {}, 'Nama', name), el('label', {}, 'Jenis', type), el('label', {}, 'Ukuran', fit), el('label', {}, 'Warna', color),
-    el('fieldset', {}, el('legend', {}, 'Cocok untuk'), ...boxes.map((b, n) => el('label', {}, b, OCCASIONS[n]![1]))))
+    el('fieldset', {}, el('legend', {}, 'Cocok untuk'), ...boxes.map((b, n) => el('label', {}, b, label(known[n]!)))))
   return {
     node,
     name,
     read: (): Details => ({
       name: name.value.trim(), color: color.value.trim(), type: type.value as Kind, fit: fit.value as Fit,
-      occasions: boxes.filter(b => b.checked).map(b => b.value as Occasion),
+      occasions: boxes.filter(b => b.checked).map(b => b.value),
     }),
     write(v: Partial<Details>) {
       if (v.name) name.value = v.name.slice(0, 60)
       if (v.color) color.value = v.color.slice(0, 30)
       if (v.type) type.value = v.type
-      if (v.occasions) for (const b of boxes) b.checked = v.occasions.includes(b.value as Occasion)
+      // Only the first three are recognised from a photo.
+      if (v.occasions) for (const b of boxes) if ((OCCASIONS as readonly string[]).includes(b.value)) b.checked = v.occasions.includes(b.value)
     },
   }
 }
@@ -56,7 +59,7 @@ export function openCloset(room: Room, logout: () => void) {
   }
 
   function one(item: Item) {
-    const form = details(item)
+    const form = details(item, room.items)
     const save = el('button', { className: 'utama' }, 'Simpan')
     const remove = el('button', { type: 'button', className: 'tautan' }, 'Hapus baju ini')
     let sure = false

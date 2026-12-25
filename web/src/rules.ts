@@ -35,6 +35,13 @@ export function fill(outfit: Outfit, items: Item[], before: Outfit, occasion: Oc
 
 export const isComplete = (o: Outfit) => !!o.terusan || (!!o.atasan && !!o.bawahan)
 
+/** The occasions everyone starts with. */
+export const OCCASIONS = ['kantor', 'santai', 'kondangan'] as const
+/** All occasions: the first three, and every other one some garment suits. */
+export const occasionsOf = (items: Item[]): Occasion[] =>
+  [...OCCASIONS, ...[...new Set(items.flatMap(i => i.occasions))].filter(o => !(OCCASIONS as readonly string[]).includes(o)).sort()]
+export const label = (o: Occasion) => o.charAt(0).toUpperCase() + o.slice(1)
+
 export const suits = (i: Item, occasion: Occasion | '') =>
   i.fit !== 'sempit' && (!occasion || i.occasions.includes(occasion))
 
