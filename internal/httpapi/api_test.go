@@ -197,8 +197,8 @@ func TestOneUserNeverReachesAnother(t *testing.T) {
 	b.want(404, "GET", item+"/image", "")
 	b.want(404, "DELETE", item, "")
 	b.want(404, "PUT", item, `{"name":"x","type":"atasan","color":"","occasions":[],"fit":"muat"}`)
-	b.want(404, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf("[%d,%d]", mine, id))
-	a.want(204, "PUT", "/api/outfits/2026-01-06", fmt.Sprintf("[%d]", id))
+	b.want(404, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d,%d]}`, mine, id))
+	a.want(204, "PUT", "/api/outfits/2026-01-06", fmt.Sprintf(`{"items":[%d]}`, id))
 	if got := b.want(200, "GET", january, ""); got != nothing {
 		t.Errorf("a refused plan must leave nothing behind: %s", got)
 	}
@@ -269,26 +269,28 @@ func TestOutfitsByDate(t *testing.T) {
 			t.Errorf("outfits = %s, want %s", got, want)
 		}
 	}
-	c.want(204, "PUT", "/api/outfits/2025-03-03", fmt.Sprintf("[%d]", top)) // long ago, and still there
-	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf("[%d]", top))
-	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf("[%d,%d,%d]", skirt, top, top))
-	c.want(204, "PUT", "/api/outfits/2026-01-12", fmt.Sprintf("[%d]", skirt))
+	c.want(204, "PUT", "/api/outfits/2025-03-03", fmt.Sprintf(`{"items":[%d]}`, top)) // long ago, and still there
+	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d]}`, top))
+	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d,%d,%d]}`, skirt, top, top))
+	c.want(204, "PUT", "/api/outfits/2026-01-12", fmt.Sprintf(`{"items":[%d]}`, skirt))
 	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d,%d],"gone":[]},{"day":"2026-01-12","items":[%d],"gone":[]}]}`, top, skirt, skirt))
 
 	// A deleted garment leaves its last name behind.
 	c.want(204, "PUT", fmt.Sprintf("/api/items/%d", skirt), `{"name":"Rok lama","type":"bawahan","color":"","occasions":[],"fit":"muat"}`)
 	c.want(204, "DELETE", fmt.Sprintf("/api/items/%d", skirt), "")
 	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":["Rok lama"]},{"day":"2026-01-12","items":[],"gone":["Rok lama"]}]}`, top))
-	c.want(204, "PUT", "/api/outfits/2026-01-12", "[]")
-	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf("[%d]", top))
+	c.want(204, "PUT", "/api/outfits/2026-01-12", fmt.Sprintf(`{"items":[%d],"keepGone":true}`, top))
+	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":["Rok lama"]},{"day":"2026-01-12","items":[%d],"gone":["Rok lama"]}]}`, top, top))
+	c.want(204, "PUT", "/api/outfits/2026-01-12", `{"items":[]}`)
+	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d]}`, top))
 	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":[]}]}`, top))
 
 	for _, bad := range []string{"0", "2026-02-30", "2026-1-5", "x"} {
-		c.want(404, "PUT", "/api/outfits/"+bad, "[]")
+		c.want(404, "PUT", "/api/outfits/"+bad, `{"items":[]}`)
 	}
-	c.want(400, "PUT", "/api/outfits/2019-12-31", "[]")
-	c.want(400, "PUT", "/api/outfits/"+time.Now().AddDate(0, 0, 80).Format(time.DateOnly), "[]")
-	c.want(204, "PUT", "/api/outfits/"+time.Now().AddDate(0, 0, 60).Format(time.DateOnly), "[]")
+	c.want(400, "PUT", "/api/outfits/2019-12-31", `{"items":[]}`)
+	c.want(400, "PUT", "/api/outfits/"+time.Now().AddDate(0, 0, 80).Format(time.DateOnly), `{"items":[]}`)
+	c.want(204, "PUT", "/api/outfits/"+time.Now().AddDate(0, 0, 60).Format(time.DateOnly), `{"items":[]}`)
 	for _, bad := range []string{"", "?from=2026-01-01", "?from=x&to=y", "?from=2026-02-01&to=2026-01-01", "?from=2025-01-01&to=2026-01-01"} {
 		c.want(400, "GET", "/api/outfits"+bad, "")
 	}
@@ -325,8 +327,8 @@ func TestSamples(t *testing.T) {
 	}
 	var items []struct{ ID int64 }
 	_ = json.Unmarshal([]byte(c.want(200, "GET", "/api/items", "")), &items)
-	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf("[%d,%d]", own, items[1].ID))
-	c.want(204, "PUT", "/api/outfits/2026-01-06", fmt.Sprintf("[%d]", items[2].ID))
+	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d,%d]}`, own, items[1].ID))
+	c.want(204, "PUT", "/api/outfits/2026-01-06", fmt.Sprintf(`{"items":[%d]}`, items[2].ID))
 	c.want(204, "DELETE", "/api/samples", "")
 	if got := c.want(200, "GET", january, ""); !strings.HasSuffix(got, fmt.Sprintf(`"days":[{"day":"2026-01-05","items":[%d],"gone":[]}]}`+"\n", own)) {
 		t.Errorf("samples stay in the outfits: %s", got)

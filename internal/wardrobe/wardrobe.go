@@ -399,8 +399,9 @@ func (s *Service) Outfits(ctx context.Context, user int64, from, to time.Time) (
 	return h, err
 }
 
-// Plan sets the outfit of one date; no ids clears it.
-func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int64) error {
+// Plan sets the outfit of one date; no ids clears it. For a day gone by the
+// names of garments deleted since can be kept: they were worn too.
+func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int64, keepGone bool) error {
 	if day.Before(firstDay) || day.After(s.now().Add(maxAhead)) {
 		return InvalidError("tanggal ini terlalu jauh")
 	}
@@ -411,7 +412,8 @@ func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int
 		if err := lock(ctx, tx, user); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM outfit_pieces WHERE user_id = $1 AND day = $2`, user, day); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM outfit_pieces WHERE user_id = $1 AND day = $2 AND NOT ($3 AND item_id IS NULL)`,
+			user, day, keepGone); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO outfit_pieces (user_id, day, item_id)

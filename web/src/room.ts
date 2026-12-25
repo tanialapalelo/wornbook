@@ -62,7 +62,19 @@ export function picture(o: Outfit) {
 
 export async function openRoom(app: HTMLElement, session: Session, onLogout: () => void): Promise<() => void> {
   let week0 = homeWeek(today()), wanted = week0
-  const fetchWeek = async (week: Day) => new Map((await api.outfits(week, plus(week, 4))).days.map(o => [o.day, o]))
+  let writes = 0, lastWrite: Promise<unknown> = Promise.resolve()
+  /** Reads a week, and again when an outfit was saved meanwhile. */
+  async function fetchWeek(week: Day): Promise<Map<Day, Saved>> {
+    await lastWrite
+    const n = writes, { days } = await api.outfits(week, plus(week, 4))
+    return n === writes ? new Map(days.map(o => [o.day, o])) : fetchWeek(week)
+  }
+  function write(on: Day, ids: number[], keepGone: boolean) {
+    writes++
+    const sent = api.plan(on, ids, keepGone)
+    lastWrite = sent.catch(() => {})
+    return sent
+  }
   const firstItems = await api.items()
   let saved: Map<Day, Saved> = await fetchWeek(week0) // the week that is open
   const date = (d: number) => plus(week0, d)
@@ -155,8 +167,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       else choose(ids.length ? name : '')
     },
     wear(item) {
-      if (done) room.outfit = outfitOf(day)
-      done = false
+      if (done) return say('Tekan dulu harinya, lalu pilih bajunya.') // never guess which day to change
       before = { ...before, ...room.outfit }
       room.outfit = fill(putOn(room.outfit, item), room.items, before, occasion)
       play('gantung')
@@ -225,7 +236,9 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     done = false
     locks = {}
     room.outfit = outfitOf(d)
-    if (!Object.keys(room.outfit).length && room.items.length) mixUp()
+    // A day gone by of which only names are left stays as it was.
+    const over = date(d) < today() && saved.get(date(d))?.gone.length
+    if (!Object.keys(room.outfit).length && room.items.length && !over) mixUp()
     draw()
   }
 
@@ -242,9 +255,32 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   /** Where the button under a finished week leads. */
   const ahead = () => (week0 < homeWeek(today()) ? homeWeek(today()) : plus(week0, 7))
 
+  function arrows() {
+    const had = document.activeElement
+    earlier.disabled = wanted <= FIRST_WEEK
+    later.disabled = wanted >= lastWeek(today())
+    if (had === earlier && earlier.disabled) later.focus()
+    if (had === later && later.disabled) earlier.focus()
+  }
+
+  /** After midnight: moves on from a day that is over. True when it did. */
+  let drawnOn = today()
+  function newDay() {
+    const before = homeWeek(drawnOn)
+    if (drawnOn === today()) return false
+    drawnOn = today()
+    if (week0 !== before) { draw(); return false }
+    if (homeWeek(drawnOn) !== before) void goWeek(homeWeek(drawnOn))
+    else start()
+    return true
+  }
+  const awake = () => { if (!document.hidden) newDay() }
+
   /** Shows another week. False when it could not, or when yet another was asked for. */
   async function goWeek(week: Day) {
+    week = week < FIRST_WEEK ? FIRST_WEEK : week > lastWeek(today()) ? lastWeek(today()) : week
     wanted = week
+    arrows()
     try {
       const outfits = await fetchWeek(week)
       if (wanted !== week) return false
@@ -252,6 +288,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       week0 = week
     } catch (e) {
       if (wanted === week) wanted = week0
+      arrows()
       problem(e)
       return false
     }
@@ -261,13 +298,15 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
   save.onclick = () => {
     if (saving) return
+    if (newDay()) return say('Hari sudah berganti. Periksa dulu harinya, lalu simpan lagi.')
     saving = true
     void busy(save, 'Menyimpan…', async () => {
       if (done) return void await goWeek(ahead())
       const on = date(day), ids = Object.values(room.outfit).map(i => i.id)
-      await api.plan(on, ids)
+      const gone = on < today() ? saved.get(on)?.gone ?? [] : []
+      await write(on, ids, gone.length > 0)
       const open = on === date(day)
-      if (monday(on) === week0) saved.set(on, { day: on, items: ids, gone: [] })
+      if (monday(on) === week0) saved.set(on, { day: on, items: ids, gone })
       play('simpan')
       // Stay here if another day was opened or something was changed meanwhile.
       if (open && Object.values(room.outfit).map(i => i.id).join() === ids.join()) start()
@@ -321,8 +360,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
     const home = homeWeek(today())
     weekLabel.textContent = weekName(week0)
-    earlier.disabled = week0 <= FIRST_WEEK
-    later.disabled = week0 >= lastWeek(today())
+    arrows()
     days.replaceChildren(...DAYS.map((name, d) => {
       const o = outfitOf(d), planned = isComplete(o), current = d === day && !done
       return el('button', { type: 'button', id: `hari-${d}`, aria: { current: String(current), label: `${name} ${dateOf(date(d))}, ${planned ? 'outfit siap' : 'belum ada outfit'}` }, onclick: () => open(d) },
@@ -340,14 +378,15 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
     const now = saved.get(date(day))
     past.hidden = done || none || !now
-    past.replaceChildren(...(now?.gone.length ? [el('p', {}, `Juga dipakai: ${now.gone.join(', ')}. Sudah dihapus dari lemari.`)] : []))
+    past.replaceChildren(...(now?.gone.length ? [el('p', {}, now.day < today() ? `Juga dipakai: ${now.gone.join(', ')}. Sudah dihapus dari lemari.` : `Sudah dihapus dari lemari: ${now.gone.join(', ')}.`)] : []))
     if (now) {
       const clear = el('button', { type: 'button', className: 'tautan' }, `Hapus outfit ${dayName(date(day))}`)
       clear.onclick = () => void busy(clear, 'Menghapus…', async () => {
-        await api.plan(now.day, [])
+        await write(now.day, [], false)
         saved.delete(now.day)
         say(`Outfit ${dayName(now.day)} dihapus.`)
         draw()
+        document.getElementById(`hari-${day}`)?.focus()
       })
       past.append(clear)
     }
@@ -392,7 +431,9 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     if (d) step(SLOTS[e.shiftKey ? 2 : 1]!, d)
   }
   addEventListener('keydown', keys)
+  document.addEventListener('visibilitychange', awake)
+  addEventListener('pageshow', awake)
   start()
   draw()
-  return () => { removeEventListener('keydown', keys); scene.destroy() }
+  return () => { removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', awake); removeEventListener('pageshow', awake); scene.destroy() }
 }

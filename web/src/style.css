@@ -164,7 +164,8 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   .kepala button{padding:0 8px;font-size:15px}
   main{grid-area:2/1}
   .suara{left:4px;bottom:4px}
-  aside{grid-area:3/1;gap:8px;padding:8px 16px calc(12px + env(safe-area-inset-bottom));overflow:visible}
+  aside{grid-area:3/1;gap:8px;padding:8px 16px 0;overflow:visible}
+  aside>.aksi{position:sticky;bottom:0;padding:8px 0 calc(12px + env(safe-area-inset-bottom));background:var(--kertas)}
   nav button{padding:8px 0;min-height:44px;align-content:center}
   nav .susunan{display:none}
   .acara>div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}

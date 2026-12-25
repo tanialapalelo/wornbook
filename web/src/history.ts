@@ -26,8 +26,11 @@ export function openHistory(room: Room, month: string) {
     month = m
     name.textContent = monthName(m)
     // Back to the first outfit; from there on nothing is left to see.
+    const had = document.activeElement
     back.disabled = m <= (saved.first || now).slice(0, 7)
     on.disabled = m >= end.slice(0, 7)
+    if (had === back && back.disabled) on.focus()
+    if (had === on && on.disabled) back.focus()
     const some = saved.days.filter(o => weekday(o.day) < 5).length
     note.textContent = some ? `${some} outfit tersimpan. Tekan satu hari untuk membukanya.` : 'Belum ada outfit di bulan ini.'
     grid.replaceChildren(...DAYS.map(n => el('li', { className: 'hari', aria: { hidden: 'true' } }, n.slice(0, 3))), ...workdays(m).map((day, n) => {

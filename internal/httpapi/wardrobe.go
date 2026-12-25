@@ -129,8 +129,11 @@ func (d Deps) outfits(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
-	var ids []int64
-	if !readJSON(w, r, &ids) {
+	var in struct {
+		Items    []int64 `json:"items"`
+		KeepGone bool    `json:"keepGone"`
+	}
+	if !readJSON(w, r, &in) {
 		return
 	}
 	day, err := time.Parse(time.DateOnly, r.PathValue("day"))
@@ -138,7 +141,7 @@ func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, wardrobe.ErrNotFound)
 		return
 	}
-	d.done(w, r, d.Wardrobe.Plan(r.Context(), userID(r), day, ids))
+	d.done(w, r, d.Wardrobe.Plan(r.Context(), userID(r), day, in.Items, in.KeepGone))
 }
 
 // tag asks Claude what is on a photo. The photo is not stored.

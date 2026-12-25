@@ -84,7 +84,8 @@ export const api = {
   tag: async (picture: Blob) => (await send('POST', '/tag', picture, picture.type)).json() as Promise<Partial<Details>>,
 
   outfits: (from: string, to: string) => json<History>('GET', `/outfits?from=${from}&to=${to}`),
-  plan: (day: string, ids: number[]) => run('PUT', `/outfits/${day}`, ids),
+  /** Sets one date. No clothes clears it; keepGone leaves the names of deleted ones. */
+  plan: (day: string, items: number[], keepGone: boolean) => run('PUT', `/outfits/${day}`, { items, keepGone }),
 
   body: async () => {
     const res = await send('GET', '/body')
