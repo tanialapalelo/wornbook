@@ -69,6 +69,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/tag", d.tag)
 	mux.HandleFunc("GET /api/outfits", d.outfits)
 	mux.HandleFunc("PUT /api/outfits/{day}", d.plan)
+	mux.HandleFunc("PUT /api/days/{day}", d.setDay)
+	mux.HandleFunc("PUT /api/week", d.setUsual)
 	mux.HandleFunc("GET /api/body", d.body)
 	mux.HandleFunc("PUT /api/body", d.setBody)
 	mux.HandleFunc("DELETE /api/body", d.deleteBody)
@@ -138,6 +140,8 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found", "Tidak ditemukan.")
 	case errors.Is(err, wardrobe.ErrFull):
 		writeError(w, http.StatusConflict, "full", "Lemari sudah penuh. Hapus baju yang tidak dipakai dulu.")
+	case errors.Is(err, wardrobe.ErrPlanned):
+		writeError(w, http.StatusConflict, "planned", "Tanggal ini sudah punya outfit.")
 	case errors.Is(err, wardrobe.ErrLimit):
 		writeError(w, http.StatusTooManyRequests, "limit", "Jatah hari ini sudah habis. Coba lagi besok.")
 	default:

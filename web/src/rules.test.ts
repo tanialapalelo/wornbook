@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Item, Kind } from './api'
-import { ACCESSORIES, fill, kindFrom, isComplete, putOn, shuffle, toOutfit, useCount, occasionsOf } from './rules'
+import { ACCESSORIES, fill, kindFrom, isComplete, label, putOn, shuffle, toOutfit, useCount, occasionFor, occasionsOf, REST } from './rules'
 
 let id = 0
 const item = (type: Kind, more: Partial<Item> = {}): Item =>
@@ -103,4 +103,15 @@ test('the name gives the kind away', () => {
 
 test('a top that became a dress leaves no trousers under it', () => {
   expect(toOutfit([dress.id, skirt.id], all)).toEqual({ terusan: dress })
+})
+
+test('labels', () => {
+  expect(['di rumah', 'wfh', 'wfo'].map(label)).toEqual(['Di rumah', 'WFH', 'WFO'])
+})
+
+test('a purpose nothing suits any more offers everything', () => {
+  expect(occasionFor('kantor', [])).toBe('kantor')
+  expect(occasionFor('olahraga', [])).toBe('')
+  expect(occasionFor('olahraga', [item('atasan', { occasions: ['olahraga'] })])).toBe('olahraga')
+  expect(occasionFor(REST, all)).toBe('')
 })

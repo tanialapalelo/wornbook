@@ -20,18 +20,16 @@ export function plus(d: Day, days: number): Day {
 /** 0 is Monday. */
 export const weekday = (d: Day) => (date(d).getDay() + 6) % 7
 export const monday = (d: Day): Day => plus(d, -weekday(d))
-/** The week to prepare: this one, and in the weekend the next. */
-export const homeWeek = (now: Day): Day => monday(plus(now, 2))
 /** How far ahead can be planned; the server allows a little more. */
-export const lastWeek = (now: Day): Day => plus(homeWeek(now), 8 * 7)
+export const lastWeek = (now: Day): Day => plus(monday(now), 8 * 7)
 export const FIRST_WEEK: Day = '2020-01-06'
 
 export const dateOf = (d: Day) => date(d).getDate()
 /** "Senin 21 Des", with the year when it is not this one. */
 export const dayName = (d: Day, now = today()) =>
-  `${DAYS[weekday(d)] ?? show(d, { weekday: 'long' })} ${show(d, { day: 'numeric', month: 'short', ...(d.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) })}`
+  `${DAYS[weekday(d)]} ${show(d, { day: 'numeric', month: 'short', ...(d.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) })}`
 export const weekName = (week: Day, now = today()) => {
-  const end = plus(week, 4), here = monday(now)
+  const end = plus(week, 6), here = monday(now)
   const near = { [plus(here, -7)]: 'Minggu lalu', [here]: 'Minggu ini', [plus(here, 7)]: 'Minggu depan' }[week]
   if (near) return near
   const year = end.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' as const }
@@ -43,9 +41,8 @@ export const weekName = (week: Day, now = today()) => {
 /** Months as "2026-12". */
 export const monthName = (m: string) => show(`${m}-01`, { month: 'long', year: 'numeric' })
 export const nextMonth = (m: string, step: 1 | -1) => plus(`${m}-01`, step > 0 ? 31 : -1).slice(0, 7)
-/** Monday to Friday of a month. */
-export function workdays(m: string): Day[] {
+export function daysOf(m: string): Day[] {
   const all: Day[] = []
-  for (let d = `${m}-01`; d.startsWith(m); d = plus(d, 1)) if (weekday(d) < 5) all.push(d)
+  for (let d = `${m}-01`; d.startsWith(m); d = plus(d, 1)) all.push(d)
   return all
 }

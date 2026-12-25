@@ -1,6 +1,8 @@
 export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu' | 'tas' | 'kerudung' | 'perhiasan' | 'topi' | 'sabuk'
 /** Free text in lower case, such as "kantor" or "olahraga". */
 export type Occasion = string
+/** What a day is for: an occasion, '' for anything, '-' for no outfit at all. */
+export type Purpose = string
 export type Fit = 'muat' | 'sempit' | 'longgar'
 
 export interface Details {
@@ -10,16 +12,20 @@ export interface Details {
   occasions: Occasion[]
   fit: Fit
 }
-/** The outfit saved for one date. "gone" has the names of clothes deleted since. */
+/** What was saved for one date. "gone" has the names of clothes deleted since. */
 export interface Saved {
   day: string
   items: number[]
   gone: string[]
+  /** What this date is for, or null when it follows the usual week. */
+  occasion: Purpose | null
 }
 export interface History {
   /** The first date with an outfit, or empty. */
   first: string
   days: Saved[]
+  /** What each weekday is for, Monday first. */
+  usual: Purpose[]
 }
 export interface Item extends Details {
   id: number
@@ -85,7 +91,10 @@ export const api = {
 
   outfits: (from: string, to: string) => json<History>('GET', `/outfits?from=${from}&to=${to}`),
   /** Sets one date. No clothes clears it; keepGone leaves the names of deleted ones. */
-  plan: (day: string, items: number[], keepGone: boolean) => run('PUT', `/outfits/${day}`, { items, keepGone }),
+  plan: (day: string, items: number[], keepGone: boolean, occasion: Purpose | null) => run('PUT', `/outfits/${day}`, { items, keepGone, occasion }),
+  /** Says what a date without an outfit is for; refused (409) when it has one after all. */
+  setDay: (day: string, occasion: Purpose | null) => run('PUT', `/days/${day}`, { occasion }),
+  setUsual: (days: Purpose[]) => run('PUT', '/week', { days }),
 
   body: async () => {
     const res = await send('GET', '/body')

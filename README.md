@@ -1,7 +1,7 @@
 # Lemari
 
 A wardrobe in a scrapbook. Photograph your clothes, turn them into stickers, and
-put together five outfits for the week on the pages of a planner. The interface is in
+put together the outfits for a week on the pages of a planner. The interface is in
 Indonesian.
 
 - **Add clothes**: the background is removed in the browser, on your device.
@@ -13,6 +13,8 @@ Indonesian.
   outfit, one of each.
 - **Occasions**: office, casual and weddings to start with; add your own and tick
   the clothes that suit it.
+- **The usual week**: say once what each weekday is for, or that it needs no
+  outfit (Atur hari). A single date can be different, such as a wedding on Saturday.
 - **History**: outfits are kept by date, for as long as you like. Page through the
   weeks, or see a whole month under Riwayat.
 - **Coba di saya** (optional): draws the outfit on your own photo with Google
