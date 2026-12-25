@@ -29,6 +29,10 @@ export interface Room {
   /** What each weekday is for, Monday first. */
   usual: Purpose[]
   setUsual(days: Purpose[]): Promise<void>
+  /** What was saved for some dates, of any week. */
+  plans(from: Day, to: Day): Promise<Map<Day, Saved>>
+  /** Says what one date without an outfit is for, of any week. */
+  setDay(day: Day, purpose: Purpose): Promise<void>
   /** Makes exactly these clothes suit an occasion; a new one is used at once. */
   setOccasion(name: Occasion, ids: number[]): Promise<void>
   wear(item: Item): void
@@ -47,14 +51,15 @@ const optional = (k: Kind) => k === 'luaran' || k === 'sepatu' || ACCESSORIES.in
 export async function openRoom(app: HTMLElement, session: Session, onLogout: () => void): Promise<() => void> {
   let week0 = monday(today()), wanted = week0
   let writes = 0, lastWrite: Promise<unknown> = Promise.resolve()
-  /** Reads a week, and again when an outfit was saved meanwhile. */
-  async function fetchWeek(week: Day): Promise<Map<Day, Saved>> {
+  /** Reads some dates, and again when something was saved meanwhile. */
+  async function fetchDays(from: Day, to: Day): Promise<Map<Day, Saved>> {
     await lastWrite
-    const n = writes, { days, usual } = await api.outfits(week, plus(week, 6))
-    if (n !== writes) return fetchWeek(week)
+    const n = writes, { days, usual } = await api.outfits(from, to)
+    if (n !== writes) return fetchDays(from, to)
     room.usual = usual
     return new Map(days.map(o => [o.day, o]))
   }
+  const fetchWeek = (week: Day) => fetchDays(week, plus(week, 6))
   /** One after the other, so the last choice is also the last to arrive. */
   function write(send: () => Promise<void>) {
     writes++
@@ -168,6 +173,34 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       if (done ? !weekReady() : !pasted(day) && purposeOf(day) !== was) return done ? start() : open(day)
       draw()
     },
+    async plans(from, to) {
+      const week = week0, fresh = await fetchDays(from, to)
+      if (week !== week0 || wanted !== week0) return fresh
+      // The open week gets the news too, so nothing saved on another device is pasted over.
+      const state = () => JSON.stringify([purposeOf(day), room.week[day], pasted(day)]), was = state()
+      for (const on of DAYS.map((_, d) => date(d)).filter(on => on >= from && on <= to)) {
+        const o = fresh.get(on)
+        if (o) saved.set(on, o)
+        else saved.delete(on)
+      }
+      if (done && !weekReady()) start()
+      else if (!done && !saving && state() !== was) open(day)
+      else draw()
+      return fresh
+    },
+    async setDay(on, p) {
+      const own = p === room.usual[weekday(on)] ? null : p
+      if (monday(on) !== week0) return write(() => api.setDay(on, own))
+      const was = purposeOf(day), sent = store(on, own)
+      if (done && !weekReady()) start()
+      else if (!done && on === date(day) && p !== was) open(day)
+      else draw()
+      try { await sent } catch (e) {
+        if (e instanceof ApiError && e.status === 409 && monday(on) === wanted) await goWeek(wanted)
+        else draw()
+        throw e
+      }
+    },
     async setOccasion(name, ids) {
       const isNew = !occasionsOf(room.items).includes(name)
       await api.setOccasion(name, ids)
@@ -227,22 +260,29 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
   /** Choices on their way to the server: what to go back to when they fail, and the last one. */
   const underway = new Map<Day, { sure: Saved | undefined; last: Saved }>()
-  /** Remembers what the open date is for. With an outfit on it that waits for Tempel: they belong together. */
-  function remember(p: Purpose) {
-    if (done || saving || pasted(day)) return
-    const on = date(day), week = saved, was = week.get(on), own = p === room.usual[day] ? null : p
-    if ((was?.occasion ?? null) === own) return
-    const now: Saved = { day: on, items: [], gone: [], occasion: own }
-    const trip = underway.get(on) ?? { sure: was, last: now }
+  /** Shows at once what a date of the open week is for, and goes back when that could not be saved. */
+  function store(on: Day, own: Purpose | null): Promise<void> {
+    const week = saved, now: Saved = { day: on, items: [], gone: [], occasion: own }
+    const trip = underway.get(on) ?? { sure: week.get(on), last: now }
     trip.last = now
     underway.set(on, trip)
     week.set(on, now)
-    write(() => api.setDay(on, own)).then(() => { trip.sure = now }, e => {
+    return write(() => api.setDay(on, own)).then(() => { trip.sure = now }, e => {
       if (week.get(on) === now) { if (trip.sure) week.set(on, trip.sure); else week.delete(on) }
+      throw e
+    }).finally(() => { if (trip.last === now) underway.delete(on) })
+  }
+
+  /** Remembers what the open date is for. With an outfit on it that waits for Tempel: they belong together. */
+  function remember(p: Purpose) {
+    if (done || saving || pasted(day)) return
+    const on = date(day), own = p === room.usual[day] ? null : p
+    if ((saved.get(on)?.occasion ?? null) === own) return
+    store(on, own).catch(e => {
       if (!(e instanceof ApiError) || e.status !== 409) { problem(e); return draw() }
       say(`${dayName(on)} sudah punya outfit, jadi tidak diubah.`) // saved on another device
       if (monday(on) === wanted) goWeek(wanted).then(ok => { if (ok) open(weekday(on)) }, problem)
-    }).finally(() => { if (trip.last === now) underway.delete(on) })
+    })
     if (own && !told) say(`Hanya untuk ${dayName(on)}. ${DAYS[day]} lain tetap seperti biasa.`)
     told ||= !!own
   }
