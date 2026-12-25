@@ -356,7 +356,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     for (const k of KINDS) if (!locked(k)) delete locks[k] // a lock ends when its piece leaves
     const none = !items.length, focus = document.activeElement?.id
     const held = new Set(KINDS.filter(locked))
-    scene.show(items, outfit, choice(), locked('terusan') ? new Set([...held, 'bawahan']) : held)
+    scene.show(items, outfit, done ? [] : choice(), locked('terusan') ? new Set([...held, 'bawahan']) : held)
 
     const home = homeWeek(today())
     weekLabel.textContent = weekName(week0)
@@ -419,7 +419,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       empty.replaceChildren(el('h1', {}, over ? `${ready || 'Belum ada'} outfit tersimpan` : ready === 5 ? 'Senin sampai Jumat sudah siap' : 'Sisa minggu ini sudah siap'),
         el('p', {}, over ? weekName(week0) : idle.length ? `Belum terpakai: ${names}.` : 'Semua baju yang muat terpakai.'),
         el('p', {}, over ? 'Tekan satu hari untuk melihat, mengisi, atau mengubahnya.' : 'Tekan satu hari untuk mengubahnya.'))
-      recap.replaceChildren(el('ol', {}, ...DAYS.map((name, d) => el('li', {}, el('button', { type: 'button', onclick: () => { open(d); document.getElementById(`hari-${d}`)?.focus() } }, Object.keys(outfitOf(d)).length ? picture(outfitOf(d)) : el('span', { className: 'susunan' }, icon('hanger')), `${name} ${dateOf(date(d))}`)))))
+      recap.replaceChildren(el('ol', {}, ...DAYS.map((name, d) => el('li', {}, el('button', { type: 'button', onclick: () => { open(d); document.getElementById(`hari-${d}`)?.focus() } }, icon('hanger'), Object.keys(outfitOf(d)).length ? picture(outfitOf(d)) : el('span', { className: 'susunan' }), el('span', {}, `${name} ${dateOf(date(d))}`))))))
     }
     if (focus) document.getElementById(focus)?.focus()
   }
