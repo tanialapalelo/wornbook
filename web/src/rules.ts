@@ -1,8 +1,10 @@
 // The rules of the game, without any screen: what can be worn together, what
 // suits the occasion, and how a shuffle picks.
-import type { Item, Kind, Occasion } from './api'
+import type { Item, Kind, Occasion, Purpose } from './api'
 
-export const DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']
+export const DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
+/** The purpose of a day that needs no outfit. */
+export const REST: Purpose = '-'
 /** At most one of each in an outfit, and never needed. */
 export const ACCESSORIES: Kind[] = ['tas', 'kerudung', 'perhiasan', 'topi', 'sabuk']
 export const KINDS: Kind[] = ['luaran', 'atasan', 'bawahan', 'terusan', 'sepatu', ...ACCESSORIES]
@@ -42,7 +44,11 @@ export const OCCASIONS = ['kantor', 'santai', 'kondangan'] as const
 /** All occasions: the first three, and every other one some garment suits. */
 export const occasionsOf = (items: Item[]): Occasion[] =>
   [...OCCASIONS, ...[...new Set(items.flatMap(i => i.occasions))].filter(o => !(OCCASIONS as readonly string[]).includes(o)).sort()]
-export const label = (o: Occasion) => o.charAt(0).toUpperCase() + o.slice(1)
+/** Capitals for what is read letter by letter: WFH. */
+export const label = (o: Occasion) => (/^wf[aho]$/.test(o) ? o.toUpperCase() : o.charAt(0).toUpperCase() + o.slice(1))
+
+/** The clothes to offer for a purpose: an occasion nothing suits any more means all of them. */
+export const occasionFor = (p: Purpose, items: Item[]): Occasion | '' => (occasionsOf(items).includes(p) ? p : '')
 
 export const suits = (i: Item, occasion: Occasion | '') =>
   i.fit !== 'sempit' && (!occasion || i.occasions.includes(occasion))

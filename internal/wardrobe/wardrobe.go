@@ -32,6 +32,9 @@ const (
 	maxName  = 60
 	maxColor = 30
 
+	// NoOutfit marks a day that needs none; no occasion can have this name.
+	NoOutfit = "-"
+
 	maxOccasion  = 24
 	maxOccasions = 12
 
@@ -54,6 +57,7 @@ var (
 	ErrNotFound = errors.New("not found")
 	ErrFull     = errors.New("the wardrobe is full")
 	ErrLimit    = errors.New("daily limit reached")
+	ErrPlanned  = errors.New("the date already has an outfit")
 )
 
 // InvalidError is a problem with what the user filled in.
@@ -130,10 +134,20 @@ func cleanOccasion(name string) (string, error) {
 		return "", InvalidError("nama acara harus 1 sampai 24 huruf")
 	case strings.ContainsFunc(name, odd):
 		return "", InvalidError("nama acara berisi huruf yang tidak dikenal")
+	case name == NoOutfit:
+		return "", InvalidError("nama acara harus berisi huruf")
 	case name == "semua":
 		return "", InvalidError("\"Semua\" sudah dipakai, pilih nama lain")
 	}
 	return name, nil
+}
+
+// cleanFor checks what a day is for: an occasion, "" for anything, or NoOutfit.
+func cleanFor(name string) (string, error) {
+	if name == "" || name == NoOutfit {
+		return name, nil
+	}
+	return cleanOccasion(name)
 }
 
 // Items lists a wardrobe, oldest first.
@@ -228,6 +242,12 @@ func (s *Service) AddSamples(ctx context.Context, user int64) error {
 func (s *Service) RemoveSamples(ctx context.Context, user int64) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx, user); err != nil {
+			return err
+		}
+		// Dates of which nothing is left follow the usual week again.
+		if _, err := tx.Exec(ctx, `DELETE FROM day_occasions o WHERE user_id = $1 AND day IN (
+			SELECT p.day FROM outfit_pieces p LEFT JOIN items i ON i.id = p.item_id
+			WHERE p.user_id = $1 GROUP BY p.day HAVING bool_and(coalesce(i.sample, false)))`, user); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM outfit_pieces p USING items i
@@ -360,17 +380,20 @@ func (s *Service) Image(ctx context.Context, user, id int64) ([]byte, error) {
 	return s.blob(ctx, `SELECT image FROM items WHERE id = $2 AND user_id = $1`, user, id)
 }
 
-// Outfit is what was planned or worn on one date.
+// Outfit is what was planned or worn on one date, and what for.
 type Outfit struct {
 	Day   string   `json:"day"` // such as 2026-12-25
 	Items []int64  `json:"items"`
 	Gone  []string `json:"gone"` // names of garments deleted since
+	// Occasion is nil when nothing was chosen for this date: it follows the usual week.
+	Occasion *string `json:"occasion"`
 }
 
 // History is the outfits of some dates, and the first date there is any.
 type History struct {
 	First string   `json:"first"` // empty when nothing was ever saved
 	Days  []Outfit `json:"days"`
+	Usual []string `json:"usual"` // what each weekday is for, Monday first
 }
 
 // Outfits lists the saved outfits from one date up to and including another.
@@ -379,19 +402,22 @@ func (s *Service) Outfits(ctx context.Context, user int64, from, to time.Time) (
 	if to.Before(from) || to.Sub(from) > maxSpan {
 		return h, InvalidError("rentang tanggal paling panjang dua bulan")
 	}
-	if err := s.db.QueryRow(ctx, `SELECT coalesce(to_char(min(day), 'YYYY-MM-DD'), '') FROM outfit_pieces WHERE user_id = $1`,
-		user).Scan(&h.First); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT usual_week,
+			(SELECT coalesce(to_char(min(day), 'YYYY-MM-DD'), '') FROM outfit_pieces WHERE user_id = $1)
+		FROM users WHERE id = $1`, user).Scan(&h.Usual, &h.First); err != nil {
 		return h, fmt.Errorf("read first outfit: %w", err)
 	}
-	rows, err := s.db.Query(ctx, `SELECT to_char(day, 'YYYY-MM-DD'),
-			coalesce(array_agg(item_id ORDER BY item_id) FILTER (WHERE item_id IS NOT NULL), '{}'),
-			coalesce(array_agg(coalesce(name, '') ORDER BY id) FILTER (WHERE item_id IS NULL), '{}')
-		FROM outfit_pieces WHERE user_id = $1 AND day BETWEEN $2 AND $3 GROUP BY day ORDER BY day`, user, from, to)
+	rows, err := s.db.Query(ctx, `SELECT to_char(day, 'YYYY-MM-DD'), coalesce(items, '{}'), coalesce(gone, '{}'), occasion
+		FROM (SELECT day, array_agg(item_id ORDER BY item_id) FILTER (WHERE item_id IS NOT NULL) AS items,
+				array_agg(coalesce(name, '') ORDER BY id) FILTER (WHERE item_id IS NULL) AS gone
+			FROM outfit_pieces WHERE user_id = $1 AND day BETWEEN $2 AND $3 GROUP BY day) p
+		FULL JOIN (SELECT day, occasion FROM day_occasions WHERE user_id = $1 AND day BETWEEN $2 AND $3) o USING (day)
+		ORDER BY day`, user, from, to)
 	if err != nil {
 		return h, fmt.Errorf("read outfits: %w", err)
 	}
 	var o Outfit
-	_, err = pgx.ForEachRow(rows, []any{&o.Day, &o.Items, &o.Gone}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&o.Day, &o.Items, &o.Gone, &o.Occasion}, func() error {
 		h.Days = append(h.Days, o)
 		o = Outfit{}
 		return nil
@@ -399,21 +425,42 @@ func (s *Service) Outfits(ctx context.Context, user int64, from, to time.Time) (
 	return h, err
 }
 
-// Plan sets the outfit of one date; no ids clears it. For a day gone by the
-// names of garments deleted since can be kept: they were worn too.
-func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int64, keepGone bool) error {
-	if day.Before(firstDay) || day.After(s.now().Add(maxAhead)) {
-		return InvalidError("tanggal ini terlalu jauh")
+// SetUsual sets what each weekday is for, Monday first.
+func (s *Service) SetUsual(ctx context.Context, user int64, days []string) error {
+	if len(days) != 7 {
+		return InvalidError("seminggu ada tujuh hari")
+	}
+	week := make([]string, len(days))
+	for i, name := range days {
+		var err error
+		if week[i], err = cleanFor(name); err != nil {
+			return err
+		}
+	}
+	_, err := s.db.Exec(ctx, `UPDATE users SET usual_week = $2 WHERE id = $1`, user, week)
+	return err
+}
+
+// Plan sets the outfit of one date and what it is for; no ids clears the
+// outfit, and no occasion lets the date follow the usual week. For a day gone
+// by the names of garments deleted since can be kept: they were worn too.
+func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int64, keepGone bool, occasion *string) error {
+	occasion, err := s.cleanDay(day, occasion)
+	if err != nil {
+		return err
 	}
 	if len(ids) > len(Types) {
 		return InvalidError("satu outfit paling banyak sepuluh barang")
 	}
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx, user); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM outfit_pieces WHERE user_id = $1 AND day = $2 AND NOT ($3 AND item_id IS NULL)`,
 			user, day, keepGone); err != nil {
+			return err
+		}
+		if err := setOccasionOf(ctx, tx, user, day, occasion); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO outfit_pieces (user_id, day, item_id)
@@ -424,6 +471,49 @@ func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int
 	if errors.As(err, &pg) && pg.Code == "23503" { // foreign key: not this user's item
 		return ErrNotFound
 	}
+	return err
+}
+
+// SetDay says what a date without an outfit is for; nil lets it follow the
+// usual week. It never touches an outfit, such as one just saved on a phone.
+func (s *Service) SetDay(ctx context.Context, user int64, day time.Time, occasion *string) error {
+	occasion, err := s.cleanDay(day, occasion)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, user); err != nil {
+			return err
+		}
+		var planned bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM outfit_pieces WHERE user_id = $1 AND day = $2)`, user, day).Scan(&planned); err != nil {
+			return err
+		}
+		if planned {
+			return ErrPlanned
+		}
+		return setOccasionOf(ctx, tx, user, day, occasion)
+	})
+}
+
+func (s *Service) cleanDay(day time.Time, occasion *string) (*string, error) {
+	if day.Before(firstDay) || day.After(s.now().Add(maxAhead)) {
+		return nil, InvalidError("tanggal ini terlalu jauh")
+	}
+	if occasion == nil {
+		return nil, nil
+	}
+	name, err := cleanFor(*occasion)
+	return &name, err
+}
+
+func setOccasionOf(ctx context.Context, tx pgx.Tx, user int64, day time.Time, occasion *string) error {
+	if occasion == nil {
+		_, err := tx.Exec(ctx, `DELETE FROM day_occasions WHERE user_id = $1 AND day = $2`, user, day)
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO day_occasions (user_id, day, occasion) VALUES ($1, $2, $3)
+		ON CONFLICT (user_id, day) DO UPDATE SET occasion = excluded.occasion`, user, day, *occasion)
 	return err
 }
 

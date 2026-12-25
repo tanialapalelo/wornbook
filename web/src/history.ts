@@ -1,5 +1,5 @@
 import { api, type History } from './api'
-import { dateOf, dayName, FIRST_WEEK, lastWeek, monthName, nextMonth, plus, today, weekday, workdays } from './dates'
+import { dateOf, dayName, FIRST_WEEK, lastWeek, monthName, nextMonth, plus, today, weekday, daysOf } from './dates'
 import { dialog, el, problem } from './dom'
 import { icon } from './icons'
 import { picture } from './page'
@@ -16,7 +16,7 @@ export function openHistory(room: Room, month: string) {
   const grid = el('ol', { className: 'kalender' })
   const note = el('p', { aria: { role: 'status' } })
   const d = dialog('Riwayat', el('div', { className: 'isi' }, el('div', { className: 'bulan' }, back, name, on), note, grid))
-  const now = today(), end = plus(lastWeek(now), 4)
+  const now = today(), end = plus(lastWeek(now), 6)
   let wanted = month
 
   async function go(m: string) {
@@ -32,17 +32,17 @@ export function openHistory(room: Room, month: string) {
     on.disabled = m >= end.slice(0, 7)
     if (had === back && back.disabled) on.focus()
     if (had === on && on.disabled) back.focus()
-    const some = saved.days.filter(o => weekday(o.day) < 5).length
+    const outfits = saved.days.filter(o => o.items.length || o.gone.length), some = outfits.length
     note.textContent = some ? `${some} outfit tersimpan. Tekan satu hari untuk membukanya.` : 'Belum ada outfit di bulan ini.'
-    grid.replaceChildren(...DAYS.map(n => el('li', { className: 'hari', aria: { hidden: 'true' } }, n.slice(0, 3))), ...workdays(m).map((day, n) => {
-      const o = saved.days.find(o => o.day === day)
+    grid.replaceChildren(...DAYS.map(n => el('li', { className: 'hari', aria: { hidden: 'true' } }, n.slice(0, 3))), ...daysOf(m).map((day, n) => {
+      const o = outfits.find(o => o.day === day)
       const cell = el('li', {}, el('button', {
         type: 'button', disabled: day < FIRST_WEEK || day > end,
         aria: { label: `${dayName(day)}, ${o ? 'lihat outfit' : 'belum ada outfit'}`, ...(day === now && { current: 'date' }) },
         onclick: () => { d.close(); room.show(day).catch(problem) },
       }, el('span', {}, String(dateOf(day))),
       !!o?.items.length && picture(toOutfit(o.items, room.items)),
-      !!o?.gone.length && el('small', {}, `${o.gone.length} baju sudah dihapus`)))
+      !!o?.gone.length && el('small', {}, `${o.gone.length} baju dihapus`)))
       if (!n) cell.style.gridColumnStart = String(weekday(day) + 1)
       return cell
     }))

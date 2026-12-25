@@ -30,7 +30,7 @@ function welcome(isNew = false) {
   const form = el('form', { className: 'halaman kanan masuk' },
     el('b', {}, 'Lemari'),
     el('h2', {}, isNew ? 'Buat akun' : 'Masuk'),
-    el('p', {}, 'Foto baju Anda sekali, lalu siapkan outfit Senin sampai Jumat dari situ.'),
+    el('p', {}, 'Foto baju Anda sekali, lalu siapkan outfit seminggu dari situ.'),
     el('label', {}, 'Email', email),
     el('label', {}, 'Kata sandi', password, isNew && el('small', {}, 'Paling sedikit 10 karakter')),
     isNew && el('label', {}, 'Kode undangan', code),

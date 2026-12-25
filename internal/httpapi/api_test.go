@@ -180,7 +180,7 @@ func TestEveryRouteNeedsALogin(t *testing.T) {
 	c := setup(t, nil)("")
 	for _, r := range []string{
 		"GET /api/items", "POST /api/items", "PUT /api/items/1", "DELETE /api/items/1", "GET /api/items/1/image",
-		"POST /api/samples", "DELETE /api/samples", "POST /api/tag", "GET /api/outfits", "PUT /api/outfits/2026-12-25",
+		"POST /api/samples", "DELETE /api/samples", "POST /api/tag", "GET /api/outfits", "PUT /api/outfits/2026-12-25", "PUT /api/week", "PUT /api/days/2026-12-25",
 		"GET /api/body", "PUT /api/body", "DELETE /api/body", "POST /api/tryon", "GET /api/tryon/1/image", "GET /api/anything",
 	} {
 		method, path, _ := strings.Cut(r, " ")
@@ -257,7 +257,7 @@ func TestOwnOccasions(t *testing.T) {
 
 const (
 	january = "/api/outfits?from=2026-01-01&to=2026-01-31"
-	nothing = `{"first":"","days":[]}` + "\n"
+	nothing = `{"first":"","days":[],"usual":["kantor","kantor","kantor","kantor","kantor","santai","santai"]}` + "\n"
 )
 
 func TestOutfitsByDate(t *testing.T) {
@@ -265,6 +265,7 @@ func TestOutfitsByDate(t *testing.T) {
 	top, skirt := c.add("Kemeja", "atasan"), c.add("Rok", "bawahan")
 	is := func(want string) {
 		t.Helper()
+		want = strings.TrimSuffix(want, "}") + `,"usual":["kantor","kantor","kantor","kantor","kantor","santai","santai"]}`
 		if got := strings.TrimSpace(c.want(200, "GET", january, "")); got != want {
 			t.Errorf("outfits = %s, want %s", got, want)
 		}
@@ -273,17 +274,17 @@ func TestOutfitsByDate(t *testing.T) {
 	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d]}`, top))
 	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d,%d,%d]}`, skirt, top, top))
 	c.want(204, "PUT", "/api/outfits/2026-01-12", fmt.Sprintf(`{"items":[%d]}`, skirt))
-	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d,%d],"gone":[]},{"day":"2026-01-12","items":[%d],"gone":[]}]}`, top, skirt, skirt))
+	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d,%d],"gone":[],"occasion":null},{"day":"2026-01-12","items":[%d],"gone":[],"occasion":null}]}`, top, skirt, skirt))
 
 	// A deleted garment leaves its last name behind.
 	c.want(204, "PUT", fmt.Sprintf("/api/items/%d", skirt), `{"name":"Rok lama","type":"bawahan","color":"","occasions":[],"fit":"muat"}`)
 	c.want(204, "DELETE", fmt.Sprintf("/api/items/%d", skirt), "")
-	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":["Rok lama"]},{"day":"2026-01-12","items":[],"gone":["Rok lama"]}]}`, top))
+	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":["Rok lama"],"occasion":null},{"day":"2026-01-12","items":[],"gone":["Rok lama"],"occasion":null}]}`, top))
 	c.want(204, "PUT", "/api/outfits/2026-01-12", fmt.Sprintf(`{"items":[%d],"keepGone":true}`, top))
-	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":["Rok lama"]},{"day":"2026-01-12","items":[%d],"gone":["Rok lama"]}]}`, top, top))
+	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":["Rok lama"],"occasion":null},{"day":"2026-01-12","items":[%d],"gone":["Rok lama"],"occasion":null}]}`, top, top))
 	c.want(204, "PUT", "/api/outfits/2026-01-12", `{"items":[]}`)
 	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d]}`, top))
-	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":[]}]}`, top))
+	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":[],"occasion":null}]}`, top))
 
 	for _, bad := range []string{"0", "2026-02-30", "2026-1-5", "x"} {
 		c.want(404, "PUT", "/api/outfits/"+bad, `{"items":[]}`)
@@ -294,6 +295,47 @@ func TestOutfitsByDate(t *testing.T) {
 	for _, bad := range []string{"", "?from=2026-01-01", "?from=x&to=y", "?from=2026-02-01&to=2026-01-01", "?from=2025-01-01&to=2026-01-01"} {
 		c.want(400, "GET", "/api/outfits"+bad, "")
 	}
+}
+
+func TestUsualWeek(t *testing.T) {
+	as := setup(t, nil)
+	c, other := as("a@example.com"), as("b@example.com")
+	top := c.add("Kemeja", "atasan")
+	has := func(c *client, want string) {
+		t.Helper()
+		if got := c.want(200, "GET", january, ""); !strings.Contains(got, want) {
+			t.Errorf("outfits = %s, want it to contain %s", got, want)
+		}
+	}
+	has(c, `"days":[],"usual":["kantor","kantor","kantor","kantor","kantor","santai","santai"]`)
+	c.want(204, "PUT", "/api/week", `{"days":["kantor","kantor"," WFH ","kantor","","santai","-"]}`)
+	has(c, `"usual":["kantor","kantor","wfh","kantor","","santai","-"]`)
+	has(other, `"usual":["kantor","kantor","kantor","kantor","kantor","santai","santai"]`)
+	for _, bad := range []string{`{}`, `{"days":["kantor"]}`, `{"days":["a","a","a","a","a","a","semua"]}`, `{"days":["a","a","a","a","a","a","a\u0000"]}`} {
+		c.want(400, "PUT", "/api/week", bad)
+	}
+
+	// One date can be different, with or without an outfit.
+	c.want(204, "PUT", "/api/days/2026-01-10", `{"occasion":"santai"}`)
+	c.want(204, "PUT", "/api/days/2026-01-10", `{"occasion":"Kondangan"}`)
+	c.want(204, "PUT", "/api/outfits/2026-01-12", fmt.Sprintf(`{"items":[%d],"occasion":"kantor"}`, top))
+	has(c, fmt.Sprintf(`"first":"2026-01-12","days":[{"day":"2026-01-10","items":[],"gone":[],"occasion":"kondangan"},{"day":"2026-01-12","items":[%d],"gone":[],"occasion":"kantor"}]`, top))
+	has(other, `"days":[]`)
+	// Only the day's purpose: an outfit saved elsewhere meanwhile stays.
+	c.want(409, "PUT", "/api/days/2026-01-12", `{"occasion":"santai"}`)
+	c.want(409, "PUT", "/api/days/2026-01-12", `{}`)
+	has(c, fmt.Sprintf(`"items":[%d],"gone":[],"occasion":"kantor"`, top))
+	other.want(204, "PUT", "/api/days/2026-01-12", `{"occasion":"santai"}`)
+	c.want(400, "PUT", "/api/days/2026-01-13", `{"occasion":"semua"}`)
+	c.want(400, "PUT", "/api/days/2019-01-13", `{}`)
+	c.want(404, "PUT", "/api/days/x", `{}`)
+	c.want(400, "PUT", "/api/outfits/2026-01-12", `{"items":[],"occasion":"semua"}`)
+	c.want(404, "PUT", "/api/outfits/2026-01-12", `{"items":[999999],"occasion":"santai"}`)
+	has(c, `"occasion":"kantor"`) // a refused outfit changes nothing
+	c.want(204, "PUT", "/api/outfits/2026-01-12", `{"items":[],"occasion":"-"}`)
+	c.want(204, "PUT", "/api/days/2026-01-10", `{"occasion":null}`)
+	has(c, `"days":[{"day":"2026-01-12","items":[],"gone":[],"occasion":"-"}]`)
+	c.want(400, "PUT", "/api/occasions", `{"name":"-","items":[]}`)
 }
 
 func TestItems(t *testing.T) {
@@ -328,9 +370,9 @@ func TestSamples(t *testing.T) {
 	var items []struct{ ID int64 }
 	_ = json.Unmarshal([]byte(c.want(200, "GET", "/api/items", "")), &items)
 	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d,%d]}`, own, items[1].ID))
-	c.want(204, "PUT", "/api/outfits/2026-01-06", fmt.Sprintf(`{"items":[%d]}`, items[2].ID))
+	c.want(204, "PUT", "/api/outfits/2026-01-06", fmt.Sprintf(`{"items":[%d],"occasion":"kantor"}`, items[2].ID))
 	c.want(204, "DELETE", "/api/samples", "")
-	if got := c.want(200, "GET", january, ""); !strings.HasSuffix(got, fmt.Sprintf(`"days":[{"day":"2026-01-05","items":[%d],"gone":[]}]}`+"\n", own)) {
+	if got := c.want(200, "GET", january, ""); !strings.Contains(got, fmt.Sprintf(`"days":[{"day":"2026-01-05","items":[%d],"gone":[],"occasion":null}],`, own)) {
 		t.Errorf("samples stay in the outfits: %s", got)
 	}
 	c.want(200, "GET", fmt.Sprintf("/api/items/%d/image", own), "")

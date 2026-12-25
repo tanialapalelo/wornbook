@@ -132,6 +132,7 @@ func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Items    []int64 `json:"items"`
 		KeepGone bool    `json:"keepGone"`
+		Occasion *string `json:"occasion"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -141,7 +142,31 @@ func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, wardrobe.ErrNotFound)
 		return
 	}
-	d.done(w, r, d.Wardrobe.Plan(r.Context(), userID(r), day, in.Items, in.KeepGone))
+	d.done(w, r, d.Wardrobe.Plan(r.Context(), userID(r), day, in.Items, in.KeepGone, in.Occasion))
+}
+
+func (d Deps) setDay(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Occasion *string `json:"occasion"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	day, err := time.Parse(time.DateOnly, r.PathValue("day"))
+	if err != nil {
+		d.fail(w, r, wardrobe.ErrNotFound)
+		return
+	}
+	d.done(w, r, d.Wardrobe.SetDay(r.Context(), userID(r), day, in.Occasion))
+}
+
+func (d Deps) setUsual(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Days []string `json:"days"`
+	}
+	if readJSON(w, r, &in) {
+		d.done(w, r, d.Wardrobe.SetUsual(r.Context(), userID(r), in.Days))
+	}
 }
 
 // tag asks Claude what is on a photo. The photo is not stored.

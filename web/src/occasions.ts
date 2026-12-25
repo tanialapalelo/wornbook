@@ -1,12 +1,32 @@
-import type { Occasion } from './api'
+import type { Occasion, Purpose } from './api'
 import { imageURL } from './api'
-import { busy, dialog, el, problem, say } from './dom'
+import { busy, dialog, el, problem, say, select } from './dom'
 import { icon } from './icons'
 import type { Room } from './room'
-import { label, OCCASIONS, occasionsOf } from './rules'
+import { DAYS, label, OCCASIONS, occasionFor, occasionsOf, REST } from './rules'
 
 const IDEAS = ['olahraga', 'liburan', 'ibadah', 'pesta', 'di rumah']
 const MAX = 12 // as on the server
+
+/** What each weekday is usually for. One date can still be different. */
+export function openUsual(room: Room) {
+  const options: [Purpose, string][] = [...occasionsOf(room.items).map((o): [Purpose, string] => [o, label(o)]), ['', 'Baju apa saja'], [REST, 'Tanpa outfit']]
+  const picks = DAYS.map((name, d) => {
+    const p = room.usual[d]!
+    return select<Purpose>(name, options, p === REST ? p : occasionFor(p, room.items))
+  })
+  const save = el('button', { className: 'utama' }, 'Simpan')
+  const form = el('form', { className: 'isi biasa' },
+    el('p', {}, 'Pilih acara yang biasa untuk tiap hari. Kalau satu tanggal berbeda, misalnya kondangan hari Sabtu, ganti di halaman tanggal itu.'),
+    el('div', {}, ...DAYS.map((name, d) => el('label', {}, el('span', {}, name), picks[d]!))),
+    el('p', {}, 'Tanggal yang outfitnya sudah ditempel tidak ikut berubah.'),
+    el('div', { className: 'aksi' }, save))
+  const d = dialog('Acara tiap hari', form)
+  form.onsubmit = e => {
+    e.preventDefault()
+    void busy(save, 'Menyimpan…', async () => { await room.setUsual(picks.map(s => s.value)); d.close() })
+  }
+}
 
 /** Making occasions, and choosing which clothes suit one. */
 export function openOccasions(room: Room) {
