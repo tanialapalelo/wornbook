@@ -59,6 +59,7 @@ export function useCount(week: number[][], exceptDay: number): Map<number, numbe
 export function toOutfit(ids: number[], items: Item[]): Outfit {
   let o: Outfit = {}
   for (const i of items) if (ids.includes(i.id)) o = { ...o, [i.type]: i }
+  if (o.terusan) o = putOn(o, o.terusan) // a garment that became a dress after the outfit was saved
   return o
 }
 
@@ -103,7 +104,7 @@ export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasi
   wear('sepatu')
   // Who owns headscarves or bags usually wears one; the rest is for variety.
   wear('tas')
-  wear('kerudung')
+  if (!(pins.topi && now.topi) || (pins.kerudung && now.kerudung)) wear('kerudung')
   maybe('perhiasan')
   maybe('sabuk')
   if (!next.kerudung || pins.topi) maybe('topi')
@@ -112,16 +113,24 @@ export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasi
 
 const WORDS: [Kind, RegExp][] = [
   // Two-word names first: "tas pinggang" is a bag, "jam tangan" is not a top.
-  ['tas', /^(tas|totebag|tote|clutch|ransel|backpack|dompet|pouch|sling)\b/],
+  ['tas', /^(tas|handbag|totebag|tote|clutch|ransel|backpack|dompet|pouch|sling)\b/],
   ['sabuk', /^(sabuk|ikat pinggang|belt|obi)\b/],
   ['kerudung', /^(kerudung|jilbab|hijab|pashmina|bergo|khimar|selendang|syal|scarf)\b/],
   ['perhiasan', /^(perhiasan|anting|kalung|gelang|cincin|bros|jam|liontin)\b/],
   ['topi', /^(topi|bucket hat|baret|beanie|kupluk)\b/],
-  ['sepatu', /^(sepatu|sneakers?|sandal|heels?|flat ?shoes|loafers?|boots?|wedges|selop)\b/],
+  ['sepatu', /^(sepatu|sneakers?|sandal|heels?|flat ?shoes|loafers?|boots?|wedges|selop|sendal|pantofel|slip ?on)\b/],
   ['terusan', /^(terusan|dress|gaun|gamis|jumpsuit|daster|abaya|kaftan)\b/],
-  ['luaran', /^(luaran|blazer|jaket|jacket|kardigan|cardigan|outer|mantel|coat|rompi|kimono)\b/],
-  ['bawahan', /^(bawahan|rok|celana|jeans|kulot|legging|skirt|jogger|sarung)\b/],
+  ['luaran', /^(luaran|blazer|jaket|jacket|kardigan|cardigan|outer|outerwear|mantel|coat|rompi|vest|jas|kimono)\b/],
+  ['bawahan', /^(bawahan|rok|celana|jeans|kulot|legging|skirt|jogger|sarung(?! tangan))\b/],
   ['atasan', /^(atasan|kemeja|kaus|kaos|blus|blouse|sweater|tunik|kebaya|batik|tank ?top|hoodie|polo|crop|kamisol)\b/],
 ]
 /** What a name such as "Tas kecil hitam" says about the kind. */
-export const kindFrom = (name: string): Kind | undefined => WORDS.find(([, w]) => w.test(name.trim().toLowerCase()))?.[0]
+export function kindFrom(name: string): Kind | undefined {
+  const n = name.trim().toLowerCase()
+  // English puts the noun last: a "denim jacket", a "sweater dress".
+  const noun = n.match(/.* (dress|skirt|jacket|cardigan|coat|vest|shoes|heels|bag|hat)\b/)
+  return (noun && NOUNS[noun[1]!]) ?? WORDS.find(([, w]) => w.test(n))?.[0]
+}
+const NOUNS: Record<string, Kind> = {
+  dress: 'terusan', skirt: 'bawahan', jacket: 'luaran', cardigan: 'luaran', coat: 'luaran', vest: 'luaran', shoes: 'sepatu', heels: 'sepatu', bag: 'tas', hat: 'topi',
+}

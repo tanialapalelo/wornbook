@@ -87,12 +87,20 @@ test('accessories come along when they suit, one of each kind', () => {
   }
   expect([...seen].sort()).toEqual(['kerudung', 'perhiasan', 'sabuk', 'tas'])
   const hat = extra.find(i => i.type === 'topi')!
-  expect(shuffle([...all, ...extra], { topi: hat }, { topi: true }, 'kantor', new Map()).topi).toBe(hat)
+  expect(shuffle([...all, ...extra], { topi: hat }, { topi: true }, 'kantor', new Map())).toMatchObject({ topi: hat })
+  expect(shuffle([...all, ...extra], { topi: hat }, { topi: true }, 'kantor', new Map()).kerudung).toBeUndefined()
 })
 
 test('the name gives the kind away', () => {
-  const names = { 'Tas kecil hitam': 'tas', ' ikat pinggang cokelat': 'sabuk', 'Jam tangan': 'perhiasan', 'Rok plisket': 'bawahan', 'Kaos putih': 'atasan', Gamis: 'terusan', 'Pashmina krem': 'kerudung' }
+  const names = { 'Tas kecil hitam': 'tas', ' ikat pinggang cokelat': 'sabuk', 'Jam tangan': 'perhiasan', 'Rok plisket': 'bawahan', 'Kaos putih': 'atasan', Gamis: 'terusan', 'Pashmina krem': 'kerudung',
+    'Sendal jepit': 'sepatu', 'High heels hitam': 'sepatu', 'Slip on': 'sepatu', 'Jas hitam': 'luaran', 'Denim jacket': 'luaran', 'Jeans jacket': 'luaran', 'Crop cardigan': 'luaran',
+    'Long dress': 'terusan', 'Batik dress hijau': 'terusan', 'Midi skirt': 'bawahan', Handbag: 'tas', 'Shoulder bag': 'tas', 'Kemeja jeans': 'atasan', 'Celana jeans': 'bawahan' }
   for (const [name, kind] of Object.entries(names)) expect(kindFrom(name)).toBe(kind)
   expect(kindFrom('Rokok')).toBeUndefined()
   expect(kindFrom('Biru')).toBeUndefined()
+  expect(kindFrom('Sarung tangan')).toBeUndefined()
+})
+
+test('a top that became a dress leaves no trousers under it', () => {
+  expect(toOutfit([dress.id, skirt.id], all)).toEqual({ terusan: dress })
 })

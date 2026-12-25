@@ -94,6 +94,13 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const right = el('section', { className: 'halaman kanan', aria: { label: 'Rencana dan pilihan' } }, when, days, ask, kinds, tray, foot)
   const book = el('div', { className: 'buku' }, left, right)
   app.replaceChildren(book)
+  // On one page the days come first. Moved for real, so Tab and screen readers follow what is seen.
+  const onePage = matchMedia('(max-width:860px) and (orientation:portrait)')
+  const arrange = () => {
+    if (onePage.matches) { bar.after(when, days); tray.after(past) } else { right.prepend(when, days); left.append(past) }
+  }
+  arrange()
+  onePage.addEventListener('change', arrange)
 
   /** One sticker on the right page. Kept, so changing clothes does not load them all again. */
   const made = new WeakMap<Item, HTMLElement>()
@@ -121,14 +128,16 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       await api.update(item.id, { name, type, color, occasions, fit })
       const next = { ...item, name, type, color, occasions, fit }
       room.items = room.items.map(i => (i.id === item.id ? next : i))
-      const gone = occasionGone()
+      const gone = occasionGone(), kept = lockedPieces().filter(i => i.id !== item.id)
       if (room.outfit[item.type]?.id === item.id) {
         delete room.outfit[item.type]
         if (fit !== 'sempit') room.outfit = putOn(room.outfit, next)
         else say(`${name} ditandai sempit, jadi tidak ditawarkan lagi. Ada di Semua baju.`)
         room.outfit = fill(room.outfit, room.items, before, occasion)
       }
-      if (gone && !done && !isComplete(room.outfit)) mixUp()
+      tellUnlocked(kept)
+      if (done && !weekReady()) start()
+      else if (gone && !done && !isComplete(room.outfit)) mixUp()
       draw()
     },
     async remove(item) {
@@ -157,7 +166,9 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     wear(item) {
       if (done) return say('Pilih dulu harinya, lalu bajunya.') // never guess which day to change
       before = { ...before, ...room.outfit }
+      const kept = lockedPieces()
       room.outfit = fill(putOn(room.outfit, item), room.items, before, occasion)
+      tellUnlocked(kept)
       if (chosen) chosen = item.type
       play('tempel')
       draw()
@@ -172,6 +183,12 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const todo = () => DAYS.findIndex((_, d) => date(d) >= today() && !isComplete(outfitOf(d)))
   const weekReady = () => todo() < 0
   const locked = (k: Kind) => !!room.outfit[k] && locks[k] === room.outfit[k].id
+  const lockedPieces = () => KINDS.filter(locked).map(k => room.outfit[k]!)
+  /** A lock holds against Acak; choosing something else by hand ends it, and says so. */
+  function tellUnlocked(kept: Item[]) {
+    const off = kept.filter(i => room.outfit[i.type]?.id !== i.id)
+    if (off.length) say(`${off.map(i => i.name).join(' dan ')} dilepas, jadi tidak dikunci lagi.`)
+  }
   /** Back to "Semua" when the last garment of the chosen occasion went. */
   function occasionGone() {
     if (!occasion || occasionsOf(room.items).includes(occasion)) return false
@@ -312,11 +329,12 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
           explained ||= !fixed
           draw()
         } }, icon(fixed ? 'lock' : 'unlock'), fixed ? 'Buka kunci' : 'Kunci'),
-        optional(i.type) && el('button', { type: 'button', onclick: () => take(i.type) }, 'Lepas'),
+        optional(i.type) && el('button', { type: 'button', id: 'lepas', onclick: () => take(i.type) }, 'Lepas'),
         size, on.length > 0 && el('small', {}, `Dipakai ${on.join(', ')}`)),
     ]
   }
 
+  let listed = '' // which list the tray shows, to keep its place only while it is the same
   function drawChoices() {
     const { items, outfit, week } = room
     if (chosen && !outfit[chosen]) chosen = ''
@@ -337,6 +355,9 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       tray.replaceChildren(...nodes)
       ;[tray.scrollLeft, tray.scrollTop] = at
     }
+    const list = [group, day, week0, occasion, done].join()
+    if (list !== listed) tray.scrollTo(0, 0)
+    listed = list
     if (!nodes.length) {
       const nothing = group === 'Aksesoris' && !items.some(i => ACCESSORIES.includes(i.type))
       tray.replaceChildren(el('p', {}, nothing ? 'Belum ada aksesoris. Foto tas, kerudung, perhiasan, topi, atau ikat pinggang, lalu tambahkan seperti baju.'
@@ -421,6 +442,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     }
     if (focus) {
       const same = document.getElementById(focus) ?? document.getElementById(`pakai-${items.find(i => `baju-${i.id}` === focus)?.type}`)
+        ?? document.getElementById(`jenis-${group}`) // the button went together with its sticker
       same?.focus({ preventScroll: true })
     }
   }
@@ -429,5 +451,5 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   addEventListener('pageshow', awake)
   start()
   draw()
-  return () => { document.removeEventListener('visibilitychange', awake); removeEventListener('pageshow', awake) }
+  return () => { onePage.removeEventListener('change', arrange); document.removeEventListener('visibilitychange', awake); removeEventListener('pageshow', awake) }
 }
