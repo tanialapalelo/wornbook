@@ -1,0 +1,84 @@
+export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu'
+export type Occasion = 'kantor' | 'santai' | 'kondangan'
+export type Fit = 'muat' | 'sempit' | 'longgar'
+
+export interface Details {
+  name: string
+  type: Kind
+  color: string
+  occasions: Occasion[]
+  fit: Fit
+}
+export interface Item extends Details {
+  id: number
+  sample: boolean
+  width: number
+  height: number
+}
+export interface Session {
+  user: { email: string } | null
+  features?: { tag: boolean; tryon: boolean }
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message)
+  }
+}
+
+/** Called when the session ended while the page was open. */
+let onExpired = () => {}
+export const whenExpired = (f: () => void) => { onExpired = f }
+
+async function send(method: string, path: string, body?: BodyInit, type?: string): Promise<Response> {
+  let res: Response
+  try {
+    res = await fetch('/api' + path, { method, body, headers: type ? { 'Content-Type': type } : undefined })
+  } catch {
+    throw new ApiError(0, 'Tidak tersambung ke server. Periksa internetnya.')
+  }
+  if (res.ok) return res
+  if (res.status === 401 && !path.startsWith('/auth/')) onExpired()
+  const problem = await res.json().catch(() => null) as { message?: string } | null
+  throw new ApiError(res.status, problem?.message ?? 'Ada yang salah. Coba lagi.')
+}
+const json = async <T>(method: string, path: string, body?: unknown) =>
+  (await send(method, path, body === undefined ? undefined : JSON.stringify(body), 'application/json')).json() as Promise<T>
+const run = async (method: string, path: string, body?: unknown) => {
+  await send(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : 'application/json')
+}
+
+export const imageURL = (id: number) => `/api/items/${id}/image`
+export const tryOnURL = (id: number) => `/api/tryon/${id}/image`
+
+export const api = {
+  session: () => json<Session>('GET', '/auth/session'),
+  login: (email: string, password: string) => json<Session>('POST', '/auth/login', { email, password }),
+  signUp: (email: string, password: string, code: string) => json<Session>('POST', '/auth/signup', { email, password, code }),
+  logout: () => run('POST', '/auth/logout'),
+
+  items: () => json<Item[]>('GET', '/items'),
+  add: async (details: Details, picture: Blob) => {
+    const form = new FormData()
+    form.append('details', JSON.stringify(details))
+    form.append('image', picture, 'baju')
+    return (await send('POST', '/items', form)).json() as Promise<Item>
+  },
+  update: (id: number, details: Details) => run('PUT', `/items/${id}`, details),
+  remove: (id: number) => run('DELETE', `/items/${id}`),
+  addSamples: () => run('POST', '/samples'),
+  removeSamples: () => run('DELETE', '/samples'),
+  tag: async (picture: Blob) => (await send('POST', '/tag', picture, picture.type)).json() as Promise<Partial<Details>>,
+
+  week: () => json<number[][]>('GET', '/week'),
+  plan: (day: number, ids: number[]) => run('PUT', `/week/${day}`, ids),
+  clearWeek: () => run('DELETE', '/week'),
+
+  body: async () => {
+    const res = await send('GET', '/body')
+    return res.status === 204 ? null : res.blob()
+  },
+  setBody: async (photo: Blob) => { await send('PUT', '/body', photo, photo.type) },
+  removeBody: () => run('DELETE', '/body'),
+  tryOn: (items: number[], redo: boolean) => json<{ id: number }>('POST', '/tryon', { items, redo }),
+}

@@ -1,0 +1,218 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/mail"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// SessionLifetime is how long a login lasts.
+const SessionLifetime = 30 * 24 * time.Hour
+
+const (
+	minPasswordLen = 10
+	maxPasswordLen = 128
+
+	loginWindow      = 10 * time.Minute
+	loginLimitPerIP  = 20
+	loginLimitPerKey = 8 // per email from one address
+	// Across all addresses. High, because reaching it locks the owner out too.
+	loginLimitPerEmail = 200
+
+	maxEmailLen = 254
+)
+
+// Domain errors; handlers map them to status codes.
+var (
+	ErrInvalidEmail       = errors.New("invalid email")
+	ErrWeakPassword       = errors.New("password must be 10 to 128 characters")
+	ErrWrongCode          = errors.New("wrong sign-up code")
+	ErrEmailTaken         = errors.New("email already has an account")
+	ErrInvalidCredentials = errors.New("wrong email or password")
+	ErrRateLimited        = errors.New("too many login attempts")
+	ErrNoSession          = errors.New("no valid session")
+
+	errNoUser = errors.New("no such user")
+)
+
+// Options configure a Service.
+type Options struct {
+	// SignupCode must be given to create an account. Empty closes sign-up.
+	SignupCode string
+	// Now is the clock; nil means time.Now. Tests pin it.
+	Now func() time.Time
+}
+
+// Service holds the account rules.
+type Service struct {
+	repo    repository
+	code    string
+	now     func() time.Time
+	byIP    *limiter
+	byKey   *limiter // email and ip together
+	byEmail *limiter
+	bySign  *limiter
+	// hashing bounds how many passwords are hashed at once: each one takes
+	// 19 MiB, so a burst of logins must queue instead of exhausting memory.
+	hashing chan struct{}
+	// dummyHash is checked when the email is unknown, so a login takes about
+	// as long whether or not the account exists.
+	dummyHash string
+}
+
+// New builds the service on a Postgres pool.
+func New(db *pgxpool.Pool, opts Options) (*Service, error) {
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	dummy, err := hashPassword("not-a-real-password")
+	if err != nil {
+		return nil, err
+	}
+	return &Service{
+		repo:      repository{db: db},
+		code:      opts.SignupCode,
+		now:       now,
+		byIP:      newLimiter(loginLimitPerIP, loginWindow),
+		byKey:     newLimiter(loginLimitPerKey, loginWindow),
+		byEmail:   newLimiter(loginLimitPerEmail, loginWindow),
+		bySign:    newLimiter(loginLimitPerIP, loginWindow),
+		hashing:   make(chan struct{}, 4),
+		dummyHash: dummy,
+	}, nil
+}
+
+// Session is a freshly created login: the raw token goes in the cookie.
+type Session struct {
+	User    User
+	Token   string
+	Expires time.Time
+}
+
+// SignUp creates an account for someone who has the sign-up code and logs them
+// in. The code is checked before anything else, so without it the answer never
+// tells whether an email has an account.
+func (s *Service) SignUp(ctx context.Context, email, password, code, ip string) (Session, error) {
+	if !s.bySign.allow(ip, s.now()) {
+		return Session{}, ErrRateLimited
+	}
+	if s.code == "" || !sameSecret(code, s.code) {
+		return Session{}, ErrWrongCode
+	}
+	email = normalizeEmail(email)
+	if _, err := mail.ParseAddress(email); err != nil || strings.ContainsAny(email, " <>") || !plausible(email) {
+		return Session{}, ErrInvalidEmail
+	}
+	if n := utf8.RuneCountInString(password); n < minPasswordLen || n > maxPasswordLen {
+		return Session{}, ErrWeakPassword
+	}
+	s.hashing <- struct{}{}
+	hash, err := hashPassword(password)
+	<-s.hashing
+	if err != nil {
+		return Session{}, err
+	}
+	user, err := s.repo.createUser(ctx, email, hash)
+	if err != nil {
+		return Session{}, err
+	}
+	return s.startSession(ctx, user)
+}
+
+// Login checks the password and starts a session. ip is the client address,
+// used only for rate limiting.
+func (s *Service) Login(ctx context.Context, email, password, ip string) (Session, error) {
+	email = normalizeEmail(email)
+	now := s.now()
+	// The order matters: an address that is blocked must not use up memory or
+	// the attempts of somebody else's email.
+	if !s.byIP.allow(ip, now) {
+		return Session{}, ErrRateLimited
+	}
+	if !plausible(email) {
+		return Session{}, ErrInvalidCredentials
+	}
+	if !s.byKey.allow(email+"\n"+ip, now) || !s.byEmail.allow(email, now) {
+		return Session{}, ErrRateLimited
+	}
+
+	row, err := s.repo.userByEmail(ctx, email)
+	if errors.Is(err, errNoUser) {
+		_, _ = s.check(password, s.dummyHash)
+		return Session{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	ok, err := s.check(password, row.passwordHash)
+	if err != nil {
+		return Session{}, fmt.Errorf("verify password: %w", err)
+	}
+	if !ok {
+		return Session{}, ErrInvalidCredentials
+	}
+	return s.startSession(ctx, row.User)
+}
+
+// Logout ends the session behind token. An unknown token is not an error.
+func (s *Service) Logout(ctx context.Context, token string) error {
+	return s.repo.deleteSession(ctx, hashToken(token))
+}
+
+// UserForToken returns the user a session cookie belongs to, or ErrNoSession.
+func (s *Service) UserForToken(ctx context.Context, token string) (User, error) {
+	return s.repo.userBySession(ctx, hashToken(token), s.now())
+}
+
+func (s *Service) startSession(ctx context.Context, user User) (Session, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return Session{}, fmt.Errorf("generate session token: %w", err)
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	now := s.now()
+	expires := now.Add(SessionLifetime)
+	if err := s.repo.createSession(ctx, hashToken(token), user.ID, expires); err != nil {
+		return Session{}, err
+	}
+	// Best effort: a failed cleanup must not fail the login.
+	_ = s.repo.deleteExpiredSessions(ctx, now)
+	return Session{User: user, Token: token, Expires: expires}, nil
+}
+
+func (s *Service) check(password, hash string) (bool, error) {
+	s.hashing <- struct{}{}
+	defer func() { <-s.hashing }()
+	return verifyPassword(password, hash)
+}
+
+// sameSecret compares in constant time, whatever the lengths.
+func sameSecret(a, b string) bool {
+	x, y := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
+	return subtle.ConstantTimeCompare(x[:], y[:]) == 1
+}
+
+func hashToken(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+// plausible refuses what can never be a stored email.
+func plausible(email string) bool {
+	return len(email) <= maxEmailLen && utf8.ValidString(email) && !strings.ContainsRune(email, 0)
+}
+
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}

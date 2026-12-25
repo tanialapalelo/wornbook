@@ -1,0 +1,49 @@
+# Production stack. docs/deploy.md explains every setting.
+name: lemari
+
+services:
+  db:
+    image: postgres:17.9-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lemari
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: lemari
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lemari -d lemari"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://lemari:${DB_PASSWORD}@db:5432/lemari?sslmode=disable
+      TRUST_PROXY: "true"
+      SIGNUP_CODE: ${SIGNUP_CODE:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TAG_DAILY_LIMIT: ${TAG_DAILY_LIMIT:-100}
+      TAG_DAILY_TOTAL: ${TAG_DAILY_TOTAL:-300}
+      TRYON_DAILY_LIMIT: ${TRYON_DAILY_LIMIT:-10}
+      TRYON_DAILY_TOTAL: ${TRYON_DAILY_TOTAL:-30}
+      GOMEMLIMIT: 800MiB # below mem_limit, so memory is cleaned up in time
+    ports: ["127.0.0.1:${APP_PORT:-8092}:8080"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 200
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "/server", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+volumes:
+  db-data:

@@ -1,0 +1,422 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+	"log/slog"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/tanialapalelo/lemari/internal/ai"
+	"github.com/tanialapalelo/lemari/internal/auth"
+	"github.com/tanialapalelo/lemari/internal/testdb"
+	"github.com/tanialapalelo/lemari/internal/wardrobe"
+)
+
+const code = "kode-untuk-tes"
+
+type fakeAI struct {
+	mu    sync.Mutex
+	calls int
+	fail  bool
+	hook  func()
+}
+
+func (f *fakeAI) Tag(context.Context, []byte) (ai.Tag, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	return ai.Tag{Name: "Kemeja", Type: "atasan"}, nil
+}
+
+func (f *fakeAI) Dress(context.Context, []byte, []ai.Garment) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.hook != nil {
+		f.hook()
+	}
+	if f.fail {
+		return nil, errors.New("no")
+	}
+	return pic(), nil
+}
+
+func pic() []byte {
+	m := image.NewNRGBA(image.Rect(0, 0, 40, 60))
+	for i := range 30 {
+		m.Set(i, i, color.NRGBA{10, 90, 60, 255})
+	}
+	var b bytes.Buffer
+	_ = png.Encode(&b, m)
+	return b.Bytes()
+}
+
+type client struct {
+	t      *testing.T
+	h      http.Handler
+	cookie *http.Cookie
+	head   map[string]string
+}
+
+func (c *client) do(method, path, kind string, body []byte) *httptest.ResponseRecorder {
+	c.t.Helper()
+	r := httptest.NewRequest(method, path, bytes.NewReader(body))
+	if kind != "" {
+		r.Header.Set("Content-Type", kind)
+	}
+	for k, v := range c.head {
+		r.Header.Set(k, v)
+	}
+	if c.cookie != nil {
+		r.AddCookie(c.cookie)
+	}
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	for _, k := range w.Result().Cookies() {
+		c.cookie = k
+	}
+	return w
+}
+
+func (c *client) want(status int, method, path, body string) string {
+	c.t.Helper()
+	w := c.do(method, path, "application/json", []byte(body))
+	if w.Code != status {
+		c.t.Fatalf("%s %s: status %d, want %d: %s", method, path, w.Code, status, w.Body)
+	}
+	return w.Body.String()
+}
+
+func (c *client) add(name, kind string) int64 {
+	c.t.Helper()
+	w := c.upload(fmt.Sprintf(`{"name":%q,"type":%q,"occasions":["kantor"],"fit":"muat"}`, name, kind), pic())
+	if w.Code != http.StatusCreated {
+		c.t.Fatalf("add: %d %s", w.Code, w.Body)
+	}
+	var i wardrobe.Item
+	_ = json.Unmarshal(w.Body.Bytes(), &i)
+	return i.ID
+}
+
+func (c *client) upload(details string, photo []byte) *httptest.ResponseRecorder {
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	_ = m.WriteField("details", details)
+	f, _ := m.CreateFormFile("image", "x")
+	_, _ = f.Write(photo)
+	_ = m.Close()
+	return c.do("POST", "/api/items", m.FormDataContentType(), b.Bytes())
+}
+
+func setup(t *testing.T, change func(*Deps)) func(email string) *client {
+	t.Helper()
+	db := testdb.New(t)
+	accounts, err := auth.New(db, auth.Options{SignupCode: code})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Deps{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Auth: accounts, Wardrobe: wardrobe.New(db, time.Now), TagLimit: wardrobe.Limit{PerUser: 2, Total: 3}, TryOnLimit: wardrobe.Limit{PerUser: 2, Total: 3}}
+	if change != nil {
+		change(&d)
+	}
+	h := New(d)
+	return func(email string) *client {
+		c := &client{t: t, h: h}
+		if email != "" {
+			c.want(200, "POST", "/api/auth/signup", fmt.Sprintf(`{"email":%q,"password":"kata-sandi-tes","code":%q}`, email, code))
+		}
+		return c
+	}
+}
+
+func TestAccounts(t *testing.T) {
+	as := setup(t, nil)
+	c := as("")
+	c.want(403, "POST", "/api/auth/signup", `{"email":"a@example.com","password":"kata-sandi-tes","code":"salah"}`)
+	c.want(400, "POST", "/api/auth/signup", `{"email":"a@example.com","password":"pendek","code":"`+code+`"}`)
+	c = as("a@example.com")
+	if !c.cookie.HttpOnly || !c.cookie.Secure || c.cookie.SameSite != http.SameSiteLaxMode {
+		t.Errorf("weak cookie: %+v", c.cookie)
+	}
+	c.want(200, "GET", "/api/items", "")
+	old := *c.cookie
+	c.want(204, "POST", "/api/auth/logout", "")
+	c.cookie = &old
+	c.want(401, "GET", "/api/items", "") // the old cookie is dead on the server too
+	c.want(401, "POST", "/api/auth/login", `{"email":"a@example.com","password":"bukan-ini-ya"}`)
+	c.want(200, "POST", "/api/auth/login", `{"email":" A@example.com ","password":"kata-sandi-tes"}`)
+	for range 8 {
+		c.do("POST", "/api/auth/login", "", []byte(`{"email":"a@example.com","password":"tebak-tebak"}`))
+	}
+	c.want(429, "POST", "/api/auth/login", `{"email":"a@example.com","password":"kata-sandi-tes"}`)
+}
+
+func TestSignupClosedWithoutACode(t *testing.T) {
+	db := testdb.New(t)
+	s, err := auth.New(db, auth.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SignUp(context.Background(), "a@example.com", "kata-sandi-tes", "", "1"); !errors.Is(err, auth.ErrWrongCode) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// Every route that is not explicitly public must refuse a visitor.
+func TestEveryRouteNeedsALogin(t *testing.T) {
+	c := setup(t, nil)("")
+	for _, r := range []string{
+		"GET /api/items", "POST /api/items", "PUT /api/items/1", "DELETE /api/items/1", "GET /api/items/1/image",
+		"POST /api/samples", "DELETE /api/samples", "POST /api/tag", "GET /api/week", "PUT /api/week/0", "DELETE /api/week",
+		"GET /api/body", "PUT /api/body", "DELETE /api/body", "POST /api/tryon", "GET /api/tryon/1/image", "GET /api/anything",
+	} {
+		method, path, _ := strings.Cut(r, " ")
+		c.want(401, method, path, "")
+	}
+}
+
+func TestOneUserNeverReachesAnother(t *testing.T) {
+	as := setup(t, func(d *Deps) { d.Fitter = &fakeAI{} })
+	a, b := as("a@example.com"), as("b@example.com")
+	id := a.add("Kemeja", "atasan")
+	mine := b.add("Rok", "bawahan")
+	item := fmt.Sprintf("/api/items/%d", id)
+	b.want(404, "GET", item+"/image", "")
+	b.want(404, "DELETE", item, "")
+	b.want(404, "PUT", item, `{"name":"x","type":"atasan","color":"","occasions":[],"fit":"muat"}`)
+	b.want(404, "PUT", "/api/week/0", fmt.Sprintf("[%d,%d]", mine, id))
+	if got := b.want(200, "GET", "/api/week", ""); !strings.HasPrefix(got, "[[],") {
+		t.Errorf("a refused plan must leave nothing behind: %s", got)
+	}
+	a.do("PUT", "/api/body", "image/png", pic())
+	b.do("PUT", "/api/body", "image/png", pic())
+	b.want(404, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, id))
+	var made struct{ ID int64 }
+	_ = json.Unmarshal([]byte(a.want(200, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, id))), &made)
+	b.want(404, "GET", fmt.Sprintf("/api/tryon/%d/image", made.ID), "")
+	a.want(200, "GET", fmt.Sprintf("/api/tryon/%d/image", made.ID), "")
+}
+
+func TestItemsAndWeek(t *testing.T) {
+	c := setup(t, nil)("a@example.com")
+	id := c.add("  Kemeja <b>putih</b> ", "atasan")
+	c.want(204, "PUT", fmt.Sprintf("/api/items/%d", id), `{"name":"Kemeja putih","type":"atasan","color":"putih","occasions":["santai","aneh"],"fit":"sempit"}`)
+	if got := c.want(200, "GET", "/api/items", ""); !strings.Contains(got, `"occasions":["santai"],"fit":"sempit"`) {
+		t.Errorf("items = %s", got)
+	}
+	c.want(204, "PUT", "/api/week/3", fmt.Sprintf("[%d,%d]", id, id))
+	c.want(404, "PUT", "/api/week/5", "[]")
+	c.want(404, "PUT", "/api/week/x", "[]")
+	if got := strings.TrimSpace(c.want(200, "GET", "/api/week", "")); got != fmt.Sprintf("[[],[],[],[%d],[]]", id) {
+		t.Errorf("week = %s", got)
+	}
+	c.want(204, "DELETE", fmt.Sprintf("/api/items/%d", id), "")
+	if got := strings.TrimSpace(c.want(200, "GET", "/api/week", "")); got != "[[],[],[],[],[]]" {
+		t.Errorf("a deleted item stays planned: %s", got)
+	}
+	for _, bad := range []string{`{"name":"","type":"atasan","fit":"muat"}`, `{"name":"x","type":"topi","fit":"muat"}`, `{"name":"x","type":"atasan","fit":"?"}`, `{"name":"a\u0000b","type":"atasan","fit":"muat"}`, `{`} {
+		if w := c.upload(bad, pic()); w.Code != 400 {
+			t.Errorf("%s: status %d", bad, w.Code)
+		}
+	}
+	if w := c.upload(`{"name":"x","type":"atasan","fit":"muat"}`, []byte("<script>")); w.Code != 400 {
+		t.Errorf("a script was accepted as a photo: %d", w.Code)
+	}
+	if w := c.upload(`{"name":"x","type":"atasan","fit":"muat"}`, make([]byte, maxPhoto+1)); w.Code != 413 {
+		t.Errorf("too large: %d", w.Code)
+	}
+}
+
+func TestSamples(t *testing.T) {
+	c := setup(t, nil)("a@example.com")
+	own := c.add("Milik sendiri", "atasan")
+	c.want(204, "POST", "/api/samples", "")
+	c.want(204, "POST", "/api/samples", "") // twice adds nothing
+	if n := strings.Count(c.want(200, "GET", "/api/items", ""), `"sample":true`); n != 18 {
+		t.Errorf("%d samples", n)
+	}
+	c.want(204, "DELETE", "/api/samples", "")
+	c.want(200, "GET", fmt.Sprintf("/api/items/%d/image", own), "")
+	if got := c.want(200, "GET", "/api/items", ""); strings.Contains(got, `"sample":true`) || !strings.Contains(got, "Milik sendiri") {
+		t.Errorf("items = %s", got)
+	}
+}
+
+func TestTryOn_CostsOnlyWhenItMust(t *testing.T) {
+	f := &fakeAI{}
+	c := setup(t, func(d *Deps) { d.Fitter = f })("a@example.com")
+	x, y := c.add("Kemeja", "atasan"), c.add("Rok", "bawahan")
+	ask := func(ids ...int64) string { b, _ := json.Marshal(map[string]any{"items": ids}); return string(b) }
+	c.want(204, "GET", "/api/body", "")
+	c.want(409, "POST", "/api/tryon", ask(x))
+	c.do("PUT", "/api/body", "image/png", pic())
+	first := c.want(200, "POST", "/api/tryon", ask(x, y))
+	if again := c.want(200, "POST", "/api/tryon", ask(y, x)); again != first || f.calls != 1 {
+		t.Errorf("the same outfit was paid for twice (%d calls)", f.calls)
+	}
+	c.want(200, "POST", "/api/tryon", ask(x))
+	c.want(429, "POST", "/api/tryon", ask(y))
+	if f.calls != 2 {
+		t.Errorf("%d calls passed a limit of 2", f.calls)
+	}
+	var made struct{ ID int64 }
+	_ = json.Unmarshal([]byte(first), &made)
+	path := fmt.Sprintf("/api/tryon/%d/image", made.ID)
+	if w := c.do("GET", path, "", nil); w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("%d %v", w.Code, w.Header())
+	}
+	c.want(204, "DELETE", "/api/body", "")
+	c.want(404, "GET", path, "") // pictures of a person go with the photo
+}
+
+func TestTryOn_PhotoDeletedMeanwhile(t *testing.T) {
+	f := &fakeAI{}
+	c := setup(t, func(d *Deps) { d.Fitter = f })("a@example.com")
+	x := c.add("Kemeja", "atasan")
+	c.do("PUT", "/api/body", "image/png", pic())
+	f.hook = func() { c.do("DELETE", "/api/body", "", nil) }
+	c.want(404, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, x))
+}
+
+func TestTag_LimitHoldsUnderParallelCalls(t *testing.T) {
+	f := &fakeAI{}
+	c := setup(t, func(d *Deps) { d.Tagger = f })("a@example.com")
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			(&client{t: t, h: c.h, cookie: c.cookie}).do("POST", "/api/tag", "image/png", pic())
+		})
+	}
+	wg.Wait()
+	if f.calls != 2 {
+		t.Errorf("%d paid calls, limit is 2", f.calls)
+	}
+}
+
+func TestOffWithoutKeys(t *testing.T) {
+	c := setup(t, nil)("a@example.com")
+	c.want(503, "POST", "/api/tag", "")
+	c.want(503, "POST", "/api/tryon", `{"items":[1]}`)
+}
+
+func TestOtherSitesCannotWrite(t *testing.T) {
+	c := setup(t, nil)("a@example.com")
+	for _, head := range []map[string]string{
+		{"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}, {"Origin": "https://jahat.example"},
+	} {
+		c.head = head
+		c.want(403, "DELETE", "/api/week", "")
+	}
+	c.head = map[string]string{"Sec-Fetch-Site": "same-origin"}
+	c.want(204, "DELETE", "/api/week", "")
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	c := setup(t, nil)("")
+	h := c.do("GET", "/", "", nil).Header()
+	for _, k := range []string{"Content-Security-Policy", "X-Frame-Options", "Referrer-Policy", "Cross-Origin-Resource-Policy"} {
+		if h.Get(k) == "" {
+			t.Errorf("no %s", k)
+		}
+	}
+	if p := h.Get("Content-Security-Policy"); strings.Contains(p, "unsafe-inline") || strings.Contains(p, "'unsafe-eval'") {
+		t.Errorf("CSP is too loose: %s", p)
+	}
+}
+
+func TestTag_AllAccountsShareOneLimit(t *testing.T) {
+	f := &fakeAI{}
+	login := setup(t, func(d *Deps) { d.Tagger = f })
+	for i := range 3 {
+		c := login(fmt.Sprintf("u%d@example.com", i))
+		for range 2 {
+			c.do("POST", "/api/tag", "image/png", pic())
+		}
+	}
+	if f.calls != 3 {
+		t.Errorf("%d paid calls, the total limit is 3", f.calls)
+	}
+}
+
+func TestTryOn_KeepsAPaidPictureWhenThePageCloses(t *testing.T) {
+	f := &fakeAI{}
+	c := setup(t, func(d *Deps) { d.Fitter = f })("a@example.com")
+	x := c.add("Kemeja", "atasan")
+	c.do("PUT", "/api/body", "image/png", pic())
+	body := fmt.Sprintf(`{"items":[%d]}`, x)
+	ctx, cancel := context.WithCancel(t.Context())
+	f.hook = cancel
+	r := httptest.NewRequestWithContext(ctx, "POST", "/api/tryon", strings.NewReader(body))
+	r.AddCookie(c.cookie)
+	c.h.ServeHTTP(httptest.NewRecorder(), r)
+	c.want(200, "POST", "/api/tryon", body)
+	if f.calls != 1 {
+		t.Errorf("paid %d times", f.calls)
+	}
+}
+
+func TestTryOn_GoesWithTheGarment(t *testing.T) {
+	c := setup(t, func(d *Deps) { d.Fitter = &fakeAI{} })("a@example.com")
+	c.do("PUT", "/api/body", "image/png", pic())
+	c.want(204, "POST", "/api/samples", "")
+	var items []wardrobe.Item
+	_ = json.Unmarshal([]byte(c.want(200, "GET", "/api/items", "")), &items)
+	own := c.add("Kemeja", "atasan")
+	for _, step := range []struct {
+		id  int64
+		del string
+	}{{own, fmt.Sprintf("/api/items/%d", own)}, {items[0].ID, "/api/samples"}} {
+		var made struct{ ID int64 }
+		_ = json.Unmarshal([]byte(c.want(200, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, step.id))), &made)
+		path := fmt.Sprintf("/api/tryon/%d/image", made.ID)
+		c.want(200, "GET", path, "")
+		c.want(204, "DELETE", step.del, "")
+		c.want(404, "GET", path, "")
+	}
+}
+
+func TestLogin_AStrangerCannotLockTheOwnerOut(t *testing.T) {
+	login := setup(t, func(d *Deps) { d.TrustProxy = true })
+	login("a@example.com")
+	from := func(ip string) *client { c := login(""); c.head = map[string]string{"X-Forwarded-For": ip}; return c }
+	stranger := from("203.0.113.9")
+	for i := range 30 {
+		want := 401
+		if i >= 8 {
+			want = 429
+		}
+		stranger.want(want, "POST", "/api/auth/login", `{"email":"a@example.com","password":"salah-salah"}`)
+	}
+	from("198.51.100.7").want(200, "POST", "/api/auth/login", `{"email":"a@example.com","password":"kata-sandi-tes"}`)
+}
+
+func TestLogin_OddEmails(t *testing.T) {
+	c := setup(t, nil)("")
+	c.want(401, "POST", "/api/auth/login", `{"email":"a\u0000@example.com","password":"kata-sandi-tes"}`)
+	c.want(401, "POST", "/api/auth/login", fmt.Sprintf(`{"email":"%s@example.com","password":"kata-sandi-tes"}`, strings.Repeat("a", 5000)))
+}
+
+func TestClientIP(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "192.0.2.1:99"
+	r.Header.Set("X-Forwarded-For", "10.0.0.1, 2001:db8:1:2:3:4:5:6")
+	if got := clientIP(r, true); got != "2001:db8:1:2::/64" {
+		t.Error(got)
+	}
+	if got := clientIP(r, false); got != "192.0.2.1" {
+		t.Error(got)
+	}
+}
