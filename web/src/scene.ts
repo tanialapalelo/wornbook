@@ -136,6 +136,14 @@ export class Scene {
     this.wake()
   }
 
+  /** What hangs next to the middle of the rail for this kind. */
+  beside(kind: Kind, direction: 1 | -1): Item | undefined {
+    const row = rowOf(kind), r = row && this.rails[row]
+    if (!r?.list.length) return
+    const n = r.list.length, k = direction > 0 ? Math.floor(r.to) + 1 : Math.ceil(r.to) - 1
+    return r.list[((k % n) + n) % n]!.item
+  }
+
   /** The next show() lets every rail that is not locked run round first. */
   spin() { this.spinning = true }
 
@@ -150,6 +158,7 @@ export class Scene {
     this.watch.disconnect()
     this.stop.abort()
     for (const g of [...this.garments.values()]) this.drop(g)
+    this.scene.environment?.dispose()
     this.renderer.dispose()
   }
 
@@ -349,18 +358,18 @@ export class Scene {
       return height > LOW + 0.02 ? 'atas' : height > 0.26 ? 'bawah' : 'lantai'
     }
 
-    let drag: { x: number; far: number; start: number; garment?: Garment; row?: Row } | undefined
+    let drag: { id: number; x: number; far: number; start: number; garment?: Garment; row?: Row } | undefined
     const opt = { signal: this.stop.signal }
     canvas.addEventListener('pointerdown', e => {
-      if (drag) return
+      if (drag || !e.isPrimary || e.button !== 0) return
       canvas.setPointerCapture(e.pointerId)
       const garment = under(e), coat = garment?.item.type === 'luaran'
       const row = coat ? undefined : garment ? rowOf(garment.item.type) : rowAt(place(e).y)
-      drag = { x: e.clientX, far: 0, start: row ? this.rails[row].to : 0, garment, row }
+      drag = { id: e.pointerId, x: e.clientX, far: 0, start: row ? this.rails[row].to : 0, garment, row }
       this.wake()
     }, opt)
     canvas.addEventListener('pointermove', e => {
-      if (!drag) return
+      if (drag?.id !== e.pointerId) return
       const dx = e.clientX - drag.x
       drag.far = Math.max(drag.far, Math.abs(dx))
       if (drag.far > 7) {
@@ -370,7 +379,7 @@ export class Scene {
       this.wake()
     }, opt)
     const release = (e: PointerEvent) => {
-      if (!drag) return
+      if (drag?.id !== e.pointerId) return
       const d = drag, dx = e.clientX - d.x
       drag = undefined
       this.pulling = false
@@ -386,22 +395,22 @@ export class Scene {
         if (!cancelled && d.garment && !this.worn(d.garment)) this.events.wear(d.garment.item)
         return
       }
-      if (cancelled) { r.to = d.start; return }
-      // A short pull is enough for the next piece.
-      let k = Math.round(r.to)
-      if (k === Math.round(d.start) && Math.abs(dx) > 30) k += dx < 0 ? 1 : -1
-      this.settle(r, k)
+      this.settle(r, d.start, !cancelled && Math.abs(dx) > 30)
     }
     canvas.addEventListener('pointerup', release, opt)
     canvas.addEventListener('pointercancel', release, opt)
-    let wheel: ReturnType<typeof setTimeout> | undefined
+    let wheel: ReturnType<typeof setTimeout> | undefined, from = 0
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
       const row = rowAt(place(e).y), r = this.rails[row]
       if (this.fixed(row) || !r.list.length) return
+      if (!wheel) from = r.to
       this.turn(r, r.to + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.006)
       clearTimeout(wheel)
-      wheel = setTimeout(() => this.settle(r, Math.round(r.to)), 160)
+      wheel = setTimeout(() => {
+        wheel = undefined
+        if (!this.stop.signal.aborted) this.settle(r, from, Math.abs(r.to - from) > 0.3)
+      }, 160)
       this.wake()
     }, { ...opt, passive: false })
   }
@@ -410,11 +419,13 @@ export class Scene {
     r.to = to
     r.fast = true
   }
-  /** Puts place k in the middle and wears what hangs there. */
-  private settle(r: Rail, k: number) {
+  /** After a pull: wears the piece nearest to the middle, at least the next one; or goes back. */
+  private settle(r: Rail, start: number, moved: boolean) {
     const n = r.list.length
     if (!n) return
-    r.to = k
+    this.wake()
+    if (!moved) { r.to = start; return }
+    const k = r.to = r.to > start ? Math.max(Math.round(r.to), Math.floor(start) + 1) : Math.min(Math.round(r.to), Math.ceil(start) - 1)
     const g = r.list[((k % n) + n) % n]!
     if (!this.worn(g)) this.events.wear(g.item)
     this.wake()
@@ -456,7 +467,7 @@ export class Scene {
         places.set(g, [row, d])
       })
       const ring = this.rings[row]
-      ring.visible = away === 1 && row !== 'lantai'
+      ring.visible = away === 1 && open === 0 && row !== 'lantai'
       ring.position.set(middle, LINE[row].y, 0)
     }
 

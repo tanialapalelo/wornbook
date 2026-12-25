@@ -59,7 +59,7 @@ nav button[aria-current=true]{background:var(--dinding);color:var(--teks);font-w
 .kecil .ikon{opacity:.45}
 .nama{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tanpa{color:var(--teks2);font-weight:400}
-.baris small{display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
+.baris small{display:flex;gap:8px;align-items:center;white-space:nowrap}
 .baris small select{height:28px;padding:0;margin-left:-4px;color:inherit;field-sizing:content}
 .baris small span{overflow:hidden;text-overflow:ellipsis}
 .kunci{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:8px;color:var(--teks2)}
@@ -70,11 +70,11 @@ aside>.aksi>button{flex:1 0 auto}
 aside>.aksi>.utama{flex:1 0 100%}
 .kosong{display:grid;gap:12px;margin:auto 0}
 .kosong .aksi{margin-top:8px}
-.minggu{position:absolute;inset:0;background:var(--dinding);padding:88px 24px 24px;overflow:auto}
-.minggu ol{list-style:none;margin:0;padding:0;height:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-content:center}
+.minggu{position:absolute;inset:0;background:var(--dinding);padding:72px 24px 24px;overflow:auto;container-type:size}
+.minggu ol{list-style:none;margin:0;padding:0;height:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-content:safe center}
 .minggu li{padding-top:4px;border-top:8px solid #a9713f;margin:0 -5px}
 .minggu button{width:100%;display:grid;gap:12px;justify-items:center;padding:0;font-weight:500}
-.minggu .susunan{height:auto;width:min(100%,calc((100dvh - 180px)/1.9))}
+.minggu .susunan{height:auto;width:min(100%,max(64px,calc((100cqh - 56px)/1.9)))}
 
 /* jendela */
 dialog{width:min(1040px,calc(100vw - 48px));height:min(840px,calc(100dvh - 48px));max-width:none;max-height:none;border:0;padding:0;border-radius:16px;color:inherit;background:var(--kertas)}
@@ -111,7 +111,7 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
 .coba{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:32px;align-items:start}
 .coba>img{width:100%;max-height:calc(min(840px,100dvh - 48px) - 116px);object-fit:contain;object-position:top;border-radius:10px;background:var(--dinding)}
 .coba>div{display:grid;gap:16px;justify-items:start}
-.pesan{position:fixed;z-index:9;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:min(92vw,52ch);background:var(--teks);color:var(--kertas);padding:12px 20px;border-radius:10px}
+.pesan{pointer-events:none;position:fixed;z-index:9;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:min(92vw,52ch);background:var(--teks);color:var(--kertas);padding:12px 20px;border-radius:10px}
 
 /* masuk */
 .depan{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 440px;background:var(--dinding)}
@@ -121,8 +121,8 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
 .masuk h1{font-size:36px}
 .masuk .utama{margin-top:8px}
 
-@media(max-width:860px){
-  .ruang{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+@media(max-width:860px) and (orientation:portrait){
+  .ruang{grid-template:auto minmax(200px,1fr) auto/minmax(0,1fr);overflow:hidden auto}
   .kepala{grid-area:1/1;padding:4px 4px 4px 16px;padding-top:max(4px,env(safe-area-inset-top))}
   .kepala button{padding:0 8px;font-size:15px}
   main{grid-area:2/1}
@@ -135,13 +135,11 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   .kecil{height:44px;width:40px}
   .kecil img{max-width:40px;max-height:44px}
   .baris small select{height:22px}
-  aside>.aksi{flex-wrap:nowrap}
-  aside>.aksi>.utama{flex:2 1 0}
-  aside>.aksi>button{flex:1 1 0;padding:0 8px;white-space:nowrap}
+  aside>.aksi>button,aside>.aksi>.utama{flex:1 1 auto;padding:0 12px;white-space:nowrap}
+  .pesan{bottom:auto;top:64px}
   .kosong{padding:16px 0}
   .minggu{padding:8px 0 16px 16px}
   .minggu ol{grid-template-columns:repeat(5,44%);overflow-x:auto}
-  .minggu .susunan{width:min(100%,calc((100dvh - 420px)/1.9))}
   dialog{width:100vw;height:100dvh;border-radius:0}
   dialog>header{padding:8px 8px 8px 16px}
   .isi{padding:8px 16px 32px}
@@ -156,5 +154,28 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--teks)}
   .masuk{padding:24px 20px 32px;align-content:start}
   .masuk .merek{margin-bottom:0}
   .masuk h1{font-size:28px}
+}
+@media(orientation:landscape) and (max-width:860px),(orientation:landscape) and (max-height:560px){
+  .ruang{grid-template-columns:minmax(0,1fr) 336px}
+  .kepala{padding:4px 8px 4px 12px}
+  .kepala .merek{font-size:0;gap:0}
+  .kepala button{padding:0 8px;font-size:15px}
+  aside{gap:8px;padding:8px 16px 0}
+  nav button{padding:8px 0;min-height:44px;align-content:center}
+  nav .susunan{display:none}
+  .baris{min-height:56px}
+  .kecil{height:48px}
+  .kecil img{max-height:48px}
+  aside>.aksi{position:sticky;bottom:0;padding:8px 0 12px;background:var(--kertas)}
+  aside>.aksi>button,aside>.aksi>.utama{flex:1 1 auto;padding:0 12px;white-space:nowrap}
+  .minggu{padding:56px 12px 12px}
+  .depan{grid-template-columns:minmax(0,1fr) minmax(320px,50%)}
+}
+@media(max-width:350px){
+  .kepala .merek{font-size:0;gap:0}
+}
+@media(max-width:380px){
+  .kepala{padding-left:12px}
+  .kepala button .ikon{display:none}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
