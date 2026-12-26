@@ -35,6 +35,7 @@ button{transition:background-color var(--gerak),color var(--gerak),opacity var(-
 button:disabled{opacity:.4;cursor:default}
 :focus-visible{outline:2px solid var(--teks);outline-offset:2px;border-radius:4px}
 b{font-weight:500}
+a{color:var(--tinta)}
 p{margin:0;max-width:60ch;color:var(--teks2)}
 small{font-size:14px;color:var(--teks2)}
 /* Printed is quiet; what a person would write is in ink. */
