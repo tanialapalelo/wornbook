@@ -65,6 +65,17 @@ Pull the new version and run the command from step 3. Database changes apply
 themselves at start. To go back, check out the previous version and run it
 again.
 
+## A forgotten password
+
+There is no email reset. Someone with access to the server can make a new one:
+
+```sh
+docker compose -f docker-compose.prod.yml exec app /server -reset-password you@example.com
+```
+
+It prints a random password and ends every login of that account. Log in with
+it and choose your own in the menu.
+
 ## Backup
 
 Everything, pictures included, is in Postgres:

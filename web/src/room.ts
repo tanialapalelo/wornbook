@@ -47,6 +47,8 @@ export interface Room {
   setPlace(place: Place): Promise<void>
   reload(): Promise<void>
   update(item: Item, change: Partial<Item>): Promise<void>
+  /** Another picture of the same piece; its outfits stay. */
+  replacePhoto(item: Item, picture: Blob): Promise<void>
   remove(item: Item): Promise<void>
   /** What each weekday is for, Monday first. */
   usual: Purpose[]
@@ -227,6 +229,12 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       tellUnlocked(kept)
       if (broken()) start()
       else if (gone && !done && !isComplete(room.outfit)) mixUp()
+      draw()
+    },
+    async replacePhoto(item, picture) {
+      const { photo, width, height } = await api.replacePhoto(item.id, picture)
+      room.items = room.items.map(i => (i.id === item.id ? { ...i, photo, width, height } : i))
+      room.outfit = Object.fromEntries(Object.entries(room.outfit).map(([at, i]) => [at, room.items.find(n => n.id === i.id) ?? i]))
       draw()
     },
     async remove(item) {

@@ -45,6 +45,8 @@ export interface Item extends Details {
   washing: boolean
   width: number
   height: number
+  /** How often the photo was replaced. */
+  photo: number
 }
 export interface Session {
   user: { email: string } | null
@@ -79,7 +81,9 @@ const run = async (method: string, path: string, body?: unknown) => {
   await send(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : 'application/json')
 }
 
-export const imageURL = (id: number) => `/api/items/${id}/image`
+/** Browsers keep a photo by its address for good, so a replaced one needs another address. */
+const versions = new Map<number, number>()
+export const imageURL = (id: number) => `/api/items/${id}/image${versions.get(id) ? `?v=${versions.get(id)}` : ''}`
 export const tryOnURL = (id: number) => `/api/tryon/${id}/image`
 
 /** Counts up when a photo is replaced, so the page asks for the new one. */
@@ -101,7 +105,11 @@ export const api = {
   /** Ends every login of the account; this browser gets a new one. */
   changePassword: (old: string, next: string) => run('PUT', '/password', { old, new: next }),
 
-  items: () => json<Item[]>('GET', '/items'),
+  items: async () => {
+    const items = await json<Item[]>('GET', '/items')
+    for (const i of items) versions.set(i.id, i.photo)
+    return items
+  },
   add: async (details: Details, picture: Blob) => {
     const form = new FormData()
     form.append('details', JSON.stringify(details))
@@ -109,6 +117,11 @@ export const api = {
     return (await send('POST', '/items', form)).json() as Promise<Item>
   },
   update: (id: number, details: Details) => run('PUT', `/items/${id}`, details),
+  replacePhoto: async (id: number, picture: Blob) => {
+    const item = await (await send('PUT', `/items/${id}/image`, picture, picture.type)).json() as Item
+    versions.set(id, item.photo)
+    return item
+  },
   setOccasion: (name: Occasion, items: number[]) => run('PUT', '/occasions', { name, items }),
   remove: (id: number) => run('DELETE', `/items/${id}`),
   addSamples: (forMen: boolean) => run('POST', forMen ? '/samples?set=pria' : '/samples'),

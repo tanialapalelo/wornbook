@@ -65,10 +65,10 @@ func (r repository) user(ctx context.Context, query string, key any) (userRow, e
 	return u, nil
 }
 
-// changePassword stores the new hash and swaps every login of the user for one
-// new login, all or nothing. It returns ErrInvalidCredentials when the password
+// changePassword stores the new hash and swaps every login of the user for the
+// new one, or for none, all or nothing. It returns ErrInvalidCredentials when the password
 // is no longer the one in old.
-func (r repository) changePassword(ctx context.Context, old userRow, hash string, tokenHash []byte, expires time.Time) error {
+func (r repository) changePassword(ctx context.Context, old userRow, hash string, login *Session) error {
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		done, err := tx.Exec(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3`, hash, old.ID, old.passwordHash)
 		if err != nil {
@@ -77,10 +77,10 @@ func (r repository) changePassword(ctx context.Context, old userRow, hash string
 		if done.RowsAffected() == 0 {
 			return ErrInvalidCredentials
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, old.ID); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, old.ID); err != nil || login == nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`, tokenHash, old.ID, expires)
+		_, err = tx.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`, hashToken(login.Token), old.ID, login.Expires)
 		return err
 	})
 	if err != nil {

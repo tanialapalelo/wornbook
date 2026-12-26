@@ -65,6 +65,16 @@ func pic() []byte {
 	return b.Bytes()
 }
 
+func block(w, h int) []byte {
+	m := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := range w * h {
+		m.Set(i%w, i/w, color.NRGBA{200, 40, 40, 255})
+	}
+	var b bytes.Buffer
+	_ = png.Encode(&b, m)
+	return b.Bytes()
+}
+
 type client struct {
 	t      *testing.T
 	h      http.Handler
@@ -205,6 +215,69 @@ func TestChangingThePassword(t *testing.T) {
 	change(429, "kata-sandi-baru", "kata-sandi-lain") // guessing with a stolen login stops here
 }
 
+func TestResettingAForgottenPassword(t *testing.T) {
+	var accounts *auth.Service
+	as := setup(t, func(d *Deps) { accounts = d.Auth })
+	a, b := as("a@example.com"), as("b@example.com")
+	if _, err := accounts.ResetPassword(context.Background(), "nobody@example.com"); err == nil {
+		t.Error("an unknown email must be an error")
+	}
+	password, err := accounts.ResetPassword(context.Background(), " A@example.com")
+	if err != nil || len(password) < 20 {
+		t.Fatalf("password %q, err %v", password, err)
+	}
+	a.want(401, "GET", "/api/items", "")
+	a.want(401, "POST", "/api/auth/login", `{"email":"a@example.com","password":"kata-sandi-tes"}`)
+	a.want(200, "POST", "/api/auth/login", fmt.Sprintf(`{"email":"a@example.com","password":%q}`, password))
+	b.want(200, "GET", "/api/items", "")
+}
+
+func TestReplacingAPhoto(t *testing.T) {
+	as := setup(t, func(d *Deps) { d.Fitter = &fakeAI{}; d.TryOnLimit = wardrobe.Limit{PerUser: 9, Total: 9} })
+	a, b := as("a@example.com"), as("b@example.com")
+	id, other := a.add("Kemeja", "atasan"), a.add("Rok", "bawahan")
+	image := fmt.Sprintf("/api/items/%d/image", id)
+	a.want(204, "PUT", "/api/outfits/2026-01-06", fmt.Sprintf(`{"items":[%d]}`, id))
+	a.do("PUT", "/api/body", "image/png", pic())
+	try := func(piece int64) string {
+		return a.want(200, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, piece))
+	}
+	old, kept := try(id), try(other)
+	before := a.want(200, "GET", image, "")
+
+	m := block(20, 90)
+	if w := b.do("PUT", image, "image/png", m); w.Code != 404 {
+		t.Errorf("another account replaced the photo: %d", w.Code)
+	}
+	if w := a.do("PUT", image, "image/png", []byte("<script>")); w.Code != 400 {
+		t.Errorf("not a picture: %d", w.Code)
+	}
+	if got := a.want(200, "GET", image, ""); got != before {
+		t.Error("a refused photo changed the old one")
+	}
+	w := a.do("PUT", image, "image/png", m)
+	var i wardrobe.Item
+	if _ = json.Unmarshal(w.Body.Bytes(), &i); w.Code != 200 || i.Photo != 1 || i.Width != 20 || i.Height != 90 || i.Name != "Kemeja" {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if a.want(200, "GET", image, "") == before {
+		t.Error("still the old photo")
+	}
+	if got := a.want(200, "GET", january, ""); !strings.Contains(got, fmt.Sprintf(`"items":[%d]`, id)) {
+		t.Errorf("the outfit is gone: %s", got)
+	}
+	if try(id) == old || try(other) != kept {
+		t.Error("only the try-ons with the old photo should be drawn again")
+	}
+
+	a.want(204, "POST", "/api/samples", "")
+	var all []wardrobe.Item
+	_ = json.Unmarshal([]byte(a.want(200, "GET", "/api/items", "")), &all)
+	if w := a.do("PUT", fmt.Sprintf("/api/items/%d/image", all[len(all)-1].ID), "image/png", m); w.Code != 404 {
+		t.Errorf("an example got another photo: %d", w.Code)
+	}
+}
+
 // Of two changes at once only one can win, and only its login stays.
 func TestTwoPasswordChangesAtOnce(t *testing.T) {
 	as := setup(t, nil)
@@ -238,7 +311,7 @@ func TestSignupClosedWithoutACode(t *testing.T) {
 func TestEveryRouteNeedsALogin(t *testing.T) {
 	c := setup(t, nil)("")
 	for _, r := range []string{
-		"GET /api/items", "POST /api/items", "PUT /api/items/1", "DELETE /api/items/1", "GET /api/items/1/image",
+		"GET /api/items", "POST /api/items", "PUT /api/items/1", "DELETE /api/items/1", "GET /api/items/1/image", "PUT /api/items/1/image",
 		"POST /api/samples", "DELETE /api/samples", "POST /api/tag", "GET /api/outfits", "PUT /api/outfits/2026-12-25", "PUT /api/week", "PUT /api/days/2026-12-25",
 		"GET /api/body", "PUT /api/body", "DELETE /api/body", "POST /api/tryon", "GET /api/tryon/1/image", "PUT /api/password", "GET /api/anything",
 	} {

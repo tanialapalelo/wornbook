@@ -3,6 +3,9 @@
 //
 // `server -healthcheck` asks a running server for /api/health and exits 0 or
 // 1. The container image has no curl, so Docker's health check uses this.
+//
+// `server -reset-password you@example.com` gives an account a new random
+// password, prints it and ends the logins of that account.
 package main
 
 import (
@@ -32,11 +35,15 @@ var version = "dev"
 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "check a running server's /api/health and exit")
+	reset := flag.String("reset-password", "", "give the account with this email a new password, print it and exit")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	run := serve
 	if *healthcheck {
 		run = checkHealth
+	}
+	if *reset != "" {
+		run = func(*slog.Logger) error { return resetPassword(*reset) }
 	}
 	if err := run(logger); err != nil {
 		logger.Error("stopped", "err", err)
@@ -100,6 +107,30 @@ func serve(logger *slog.Logger) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+func resetPassword(email string) error {
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	accounts, err := auth.New(pool, auth.Options{})
+	if err != nil {
+		return err
+	}
+	password, err := accounts.ResetPassword(ctx, email)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("New password: %s\nLog in with it, then change it in the menu.\n", password)
+	return nil
 }
 
 func checkHealth(*slog.Logger) error {

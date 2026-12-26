@@ -105,6 +105,25 @@ func (d Deps) itemImage(w http.ResponseWriter, r *http.Request) {
 	writeImage(w, "image/png", cacheItem, b)
 }
 
+func (d Deps) replaceImage(w http.ResponseWriter, r *http.Request) {
+	done, err := d.uploads.take(r.Context(), userID(r))
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	defer done()
+	photo, ok := readPhoto(w, r)
+	if !ok {
+		return
+	}
+	item, err := d.Wardrobe.ReplaceImage(r.Context(), userID(r), pathID(r), photo)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
 func (d Deps) addSamples(w http.ResponseWriter, r *http.Request) {
 	d.done(w, r, d.Wardrobe.AddSamples(r.Context(), userID(r), r.URL.Query().Get("set") == "pria"))
 }
