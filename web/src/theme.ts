@@ -9,8 +9,9 @@ const root = document.documentElement
 
 export const theme = (): Theme => (root.dataset.tema === 'lapangan' ? 'lapangan' : '')
 
-/** The colour of the phone's own bar above the page. */
+/** The colour of the phone's own bar above the page, and the sticker in the tab. */
 function paintBar() {
+  document.querySelector<HTMLLinkElement>('#ikon')!.href = theme() ? '/icon-biru.svg' : '/icon.svg'
   document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = getComputedStyle(root).getPropertyValue('--sampul').trim()
 }
 paintBar()

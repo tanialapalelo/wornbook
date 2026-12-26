@@ -1,19 +1,21 @@
-import { api, ApiError, photoURL, type Favourite, type Fit, type Item, type Kind, type Note, type Occasion, type Place, type Purpose, type Saved, type Session, type Sky } from './api'
+import { api, ApiError, photoURL, type Favourite, type Item, type Kind, type Note, type Occasion, type Place, type Purpose, type Saved, type Session, type Sky } from './api'
 import { openAdd } from './add'
 import { openCloset } from './closet'
 import { dateOf, dayName, FIRST_WEEK, lastWeek, monday, monthName, plus, today, weekday, weekName, type Day } from './dates'
-import { busy, el, problem, say, select } from './dom'
+import { busy, el, problem, say } from './dom'
 import { openDiary } from './diary'
 import { clean, Drafts, merge } from './drafts'
 import { icon } from './icons'
 import { many, nameOf, occasionWord, setLang, lang, t } from './lang'
 import { openLaundry } from './laundry'
 import { openOccasions, openUsual } from './occasions'
+import { circle, fly, land, pop, slide, write as pen } from './motion'
 import { collage, picture, sticker } from './page'
 import { ACCESSORIES, DAYS, fill, heading, isComplete, KINDS, label, occasionFor, occasionsOf, putOn, REST, shuffle, suits, toOutfit, useCount, type Outfit, type Pins } from './rules'
 import { play, setSound, soundOn } from './sound'
 import { themes } from './theme'
 import { openTryOn } from './tryon'
+import { colourHex, colourWord, splitColours } from './colours'
 import { coatChance, forecast, openPlace } from './weather'
 
 export const FITS = [['muat', t('Muat', 'Fits')], ['sempit', t('Sempit', 'Tight')], ['longgar', t('Longgar', 'Loose')]] as const
@@ -129,9 +131,10 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const weather = el('button', { type: 'button', id: 'cuaca', onclick: () => openPlace(room) })
   const washing = el('button', { type: 'button', id: 'cucian', onclick: () => openLaundry(room) })
   const heart = el('button', { type: 'button', id: 'favorit', className: 'panah', onclick: () => void like() }, icon('heart'))
+  const dabs = el('span', { className: 'warna', role: 'img' })
   const spread = el('div', { className: 'bidang' })
   const past = el('div', { className: 'catatan' })
-  const left = el('main', { className: 'halaman kiri' }, bar, el('div', { className: 'cetak' }, whole, month, weather, washing), el('div', { className: 'atas' }, title, heart), spread, past)
+  const left = el('main', { className: 'halaman kiri' }, bar, el('div', { className: 'cetak' }, whole, month, weather, washing), el('div', { className: 'atas' }, title, heart, dabs), spread, past)
 
   const step7 = (n: 1 | -1) => el('button', {
     type: 'button', className: 'panah', aria: { label: n < 0 ? t('Minggu sebelumnya', 'Previous week') : t('Minggu berikutnya', 'Next week') }, onclick: () => void goWeek(plus(wanted, 7 * n)),
@@ -164,7 +167,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const roomy = matchMedia('(min-width:1000px) and (min-height:561px)') // else the bar with the weeks is full
   const arrange = () => {
     if (roomy.matches) later.after(back)
-    else washing.before(back)
+    else weather.before(back)
     if (onePage.matches) { bar.after(when, days); spread.after(past) } else { right.prepend(when, days); left.append(past) }
   }
   arrange()
@@ -398,6 +401,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
         const { id } = await api.addFavourite(ids)
         favourites = [{ id, items: ids }, ...favourites.filter(f => f.id !== id)]
         play('tempel')
+        pop(heart.firstElementChild)
         if (favourites.length === 1) say(t('Disimpan di Favorit, di samping jenis baju.', 'Kept under Favourites, next to the types of clothing.'))
       }
     } catch (e) { problem(e) }
@@ -610,7 +614,10 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       if (monday(on) === week0) saved.set(on, { day: on, items: ids, gone, occasion: purpose })
       play('tempel')
       // Stay here if another day was opened or something was changed meanwhile.
-      if (open && Object.values(room.outfit).map(i => i.id).join() === ids.join()) start()
+      if (open && Object.values(room.outfit).map(i => i.id).join() === ids.join()) {
+        fly(spread.querySelector('.tempelan'), document.getElementById(`hari-${day}`))
+        start()
+      }
     }).then(() => {
       saving = false
       draw()
@@ -630,8 +637,8 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     if (!i) return [el('h2', { className: 'pena' }, resting() ? t('atau jadi pergi?', 'going out after all?') : t('atau pakai ini?', 'or wear this?')),
       !pasted(day) && !resting() && el('button', { type: 'button', id: 'tanpa', className: 'tautan', onclick: rest }, t('Tanpa outfit', 'No outfit'))].filter(e => !!e)
     const on = room.week.flatMap((ids, d) => (d !== day && ids.includes(i.id) ? [DAYS[d]!] : []))
-    const size = select<Fit>(t(`Ukuran ${nameOf(i)}`, `Fit of ${nameOf(i)}`), FITS, i.fit, fit => { room.update(i, { fit }).catch(e => { problem(e); draw() }) })
-    size.id = 'ukuran'
+    const size = el('div', { id: 'ukuran', aria: { role: 'group', label: t(`Ukuran ${nameOf(i)}`, `Fit of ${nameOf(i)}`) } }, ...FITS.map(([fit, word]) =>
+      el('button', { type: 'button', id: `ukuran-${fit}`, aria: { pressed: String(i.fit === fit) }, onclick: () => { if (i.fit !== fit) room.update(i, { fit }).catch(e => { problem(e); draw() }) } }, word)))
     const fixed = locked(i.type)
     return [
       el('h2', { className: 'pena' }, t(`ganti ${nameOf(i).toLowerCase()}?`, `swap the ${nameOf(i).toLowerCase()}?`)),
@@ -673,6 +680,24 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
           photo && el('img', { src: photoURL(on), alt: t('Foto hari ini', 'Photo of this day') }), el('span', {}, n || t('foto', 'photo')))),
         thisWeek && !written.some(w => w.on === now) && el('button', { type: 'button', id: 'tulis-kini', className: 'tautan', onclick: () => openDiary(room, now, true) }, t('Tulis tentang hari ini', 'Write about today'))),
     ].filter(s => !!s))
+  }
+
+  /** Moves only what is new since the last time the page was drawn. */
+  let titled = '', laid = '', place = -1, there = new Set<number>(), circled = ''
+  function show() {
+    const at = Date.parse(week0) / 864e5 + (done ? 0 : day) + (done ? 0.5 : 0), now = new Set(done ? [] : Object.values(room.outfit).map(i => i.id))
+    if (at !== place) {
+      if (done) [...spread.querySelectorAll('.rekap .susunan')].forEach((e, n) => land(e, 45 * n))
+      else if (place >= 0) slide(spread.firstElementChild!, at > place ? 36 : -36)
+      else [...spread.querySelectorAll('.lekat img')].forEach((e, n) => land(e, 70 * n))
+    } else {
+      let n = 0
+      for (const [k, i] of Object.entries(room.outfit)) if (!there.has(i.id)) { const e = document.querySelector(`#pakai-${k} img`); if (e) land(e, 60 * n++) }
+      if (chosen && circled !== chosen) circle(document.getElementById(`pakai-${chosen}`))
+    }
+    place = at
+    there = now
+    circled = chosen
   }
 
   let listed = '' // which list the tray shows, to keep its place only while it is the same
@@ -735,7 +760,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     const on = date(day), diary = room.notes.get(on), late = room.drafts.get(on), draft = late?.note ?? diary?.note
     const dirty = now && on >= today() ? Object.values(outfitOf(day)).filter(i => i.washing) : []
     past.replaceChildren(el('button', { type: 'button', id: 'catat', className: draft ? 'pena tertulis' : 'pena', onclick: () => openDiary(room, on, !draft) },
-      !!diary?.photo && el('img', { src: photoURL(on), alt: t('Foto hari ini', 'Photo of this day') }), el('span', {}, draft || (diary?.photo ? t('tulis sesuatu', 'write something') : on > today() ? t('tulis pengingat', 'write a reminder') : t('tulis catatan', 'write a note'))),
+      !!diary?.photo && el('img', { src: photoURL(on), alt: t('Foto hari ini', 'Photo of this day') }), el('span', {}, draft || (diary?.photo ? t('tulis sesuatu', 'write something') : on > today() ? t(`catatan untuk ${DAYS[day]!.toLowerCase()}…`, `note for ${DAYS[day]!.toLowerCase()}…`) : t('tulis catatan', 'write a note'))),
       !!late && el('small', {}, t('belum tersimpan', 'not saved yet'))))
     if (dirty.length) past.append(el('p', {}, t(`Masih di cucian: ${dirty.map(nameOf).join(', ')}.`, `Still in the wash: ${dirty.map(nameOf).join(', ')}.`)))
     past.append(...(now?.gone.length ? [el('p', {}, now.day < today() ? t(`Juga dipakai: ${gone}. Sudah dihapus dari lemari.`, `Also worn: ${gone}. No longer in the wardrobe.`) : t(`Sudah dihapus dari lemari: ${gone}.`, `No longer in the wardrobe: ${gone}.`))] : []))
@@ -774,7 +799,8 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     const sky = done ? undefined : forecast(room.sky, date(day)), wash = items.filter(i => i.washing).length
     whole.hidden = none || done
     weather.hidden = none || done || (!!room.sky.place && !sky) || (!room.sky.place && date(day) < today())
-    weather.replaceChildren(sky ? icon(sky.icon) : '', sky ? `${room.sky.place} ${sky.text}` : t('Cuaca di kota mana?', 'Weather for which city?'))
+    weather.replaceChildren(sky ? icon(sky.icon) : '', sky ? el('span', {}, el('span', { className: 'panjang' }, `${room.sky.place} `), sky.text) : t('Cuaca di kota mana?', 'Weather for which city?'))
+    weather.ariaLabel = sky ? `${room.sky.place} ${sky.text}` : null // a phone has no room for the city
     washing.hidden = !wash
     washing.textContent = t(`Cucian (${wash})`, `Laundry (${wash})`)
     const liked = favourite()
@@ -789,6 +815,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
         b.onclick = () => void busy(b, t('Menempel baju…', 'Sticking clothes in…'), async () => { await api.addSamples(forMen); await room.reload() })
         return b
       }
+      laid = ''
       title.textContent = t('Bukunya masih kosong', 'The book is still empty')
       spread.replaceChildren(el('div', { className: 'mulai' },
         el('p', {}, t('Foto baju Anda satu per satu, digantung atau dibentangkan di kasur. Latarnya dihapus otomatis, lalu bajunya jadi stiker di buku ini.', 'Photograph your clothes one by one, hung up or laid out on the bed. The background is removed and each piece becomes a sticker in this book.')),
@@ -799,21 +826,24 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     }
     drawChoices()
     drawWeek()
+    const page = JSON.stringify([week0, done || day, done ? DAYS.map((_, d) => [Object.values(outfitOf(d)), isRest(d), pasted(d), missing(d)]) : [Object.values(outfit), resting(), chosen, KINDS.filter(locked)]])
+    const fresh = page !== laid || !spread.firstElementChild
+    laid = page
     if (done) {
       const ready = DAYS.filter((_, d) => isComplete(outfitOf(d))).length, over = plus(week0, 6) < today()
       title.textContent = over ? t(`${ready || 'Belum ada'} outfit tersimpan`, `${ready ? many(ready, '', 'outfit') : 'No outfits'} saved`)
         : DAYS.every((_, d) => isRest(d) || isComplete(outfitOf(d))) ? t('Outfit seminggu siap', 'The week is ready') : !weekReady() ? t('Outfit seminggu', 'Outfits of the week') : t('Sisa minggu ini siap', 'The rest of the week is ready')
-      spread.replaceChildren(el('ol', { className: 'rekap', aria: { label: t('Outfit seminggu', 'Outfits of the week') } }, ...DAYS.map((name, d) => el('li', {}, el('button', {
+      if (fresh) spread.replaceChildren(el('ol', { className: 'rekap', aria: { label: t('Outfit seminggu', 'Outfits of the week') } }, ...DAYS.map((name, d) => el('li', {}, el('button', {
         type: 'button', aria: { label: `${t('Buka', 'Open')} ${name}${isRest(d) || !pasted(d) ? `, ${missing(d)}` : ''}` }, onclick: () => { open(d); document.getElementById(`hari-${d}`)?.focus() },
       }, isRest(d) || !pasted(d) ? el('span', { className: 'susunan libur pena' }, missing(d)) : picture(outfitOf(d)), el('span', { className: 'pena' }, name.toLowerCase()))))))
     } else if (resting()) {
       title.textContent = t(`${DAYS[day]} tanpa outfit`, `${DAYS[day]}, no outfit`)
-      spread.replaceChildren(el('p', { className: 'mulai' }, t('Tidak ada yang perlu disiapkan. Kalau ternyata pergi, pilih acaranya atau langsung pilih stikernya.', 'Nothing to prepare. Going out after all? Choose the occasion, or just pick a sticker.')))
+      if (fresh) spread.replaceChildren(el('p', { className: 'mulai' }, t('Tidak ada yang perlu disiapkan. Kalau ternyata pergi, pilih acaranya atau langsung pilih stikernya.', 'Nothing to prepare. Going out after all? Choose the occasion, or just pick a sticker.')))
     } else {
       // Only named when it is true for everything that is worn.
       const pieces = Object.values(outfit), fits = occasion && pieces.length > 0 && pieces.every(i => i.occasions.includes(occasion))
       title.textContent = !fits ? DAYS[day]! : heading(DAYS[day]!, occasion)
-      spread.replaceChildren(pieces.length ? collage(outfit, {
+      if (fresh) spread.replaceChildren(pieces.length ? collage(outfit, {
         chosen, locked,
         pick(k) {
           chosen = chosen === k ? '' : k
@@ -822,6 +852,17 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
           if (chosen) tray.scrollIntoView({ block: 'nearest' }) // on a phone it may be below the screen
         },
       }) : el('p', { className: 'mulai' }, t('Belum ada outfit. Pilih stiker, atau tekan Acak.', 'No outfit yet. Pick a sticker, or press Shuffle.')))
+    }
+    if (titled !== title.textContent) { titled = title.textContent; pen(title) }
+    if (fresh) show()
+    const colours = done || resting() ? [] : [...new Set(Object.values(outfit).flatMap(i => splitColours(i.color)))].filter(colourHex).slice(0, 5)
+    dabs.hidden = !colours.length
+    if (dabs.dataset.of !== colours.join()) {
+      dabs.dataset.of = colours.join()
+      dabs.replaceChildren(...colours.map(c => { const i = el('i'); i.style.background = colourHex(c)!; return i }))
+      dabs.title = colours.map(colourWord).join(', ')
+      dabs.ariaLabel = `${t('Warna', 'Colours')}: ${dabs.title}`
+      ;[...dabs.children].forEach((e, n) => land(e, 60 * n))
     }
     if (focus) {
       const same = document.getElementById(focus) ?? document.getElementById(`pakai-${items.find(i => `baju-${i.id}` === focus)?.type}`)

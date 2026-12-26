@@ -103,7 +103,7 @@ export function openDiary(room: Room, start: Day, write = false) {
     const purpose = occasionFor(purposeOf(on), room.items)
     state.textContent = room.drafts.get(on) ? t('Belum tersimpan', 'Not saved yet') : ''
     base = room.notes.get(on)?.note ?? ''
-    const area = text = el('textarea', { id: 'tulis', maxLength: 500, value: room.drafts.get(on)?.note ?? base, placeholder: on > now ? t('ingat untuk hari ini…', 'to remember for this day…') : t('bagaimana harinya?', 'how was it?'), aria: { label: t(`Catatan ${dayName(on)}`, `Note for ${dayName(on)}`) } })
+    const area = text = el('textarea', { id: 'tulis', maxLength: 500, value: room.drafts.get(on)?.note ?? base, placeholder: on > now ? t('misalnya: bawa payung, pinjam sepatu Ibu', 'for example: bring an umbrella, borrow Mum’s shoes') : t('bagaimana harinya?', 'how was it?'), aria: { label: t(`Catatan ${dayName(on)}`, `Note for ${dayName(on)}`) } })
     area.oninput = () => {
       grow()
       state.textContent = ''
