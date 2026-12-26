@@ -22,7 +22,7 @@ var english = map[string]string{
 	"Email ini sudah punya akun. Masuk saja.":                 "This email already has an account. Log in instead.",
 	"Email atau kata sandi salah.":                            "Wrong email or password.",
 	"Masuk dulu.":                                             "Log in first.",
-	"Isian tidak bisa dibaca.":                                "That could not be read.",
+	"Isian tidak bisa dibaca.":                                "The form could not be read.",
 	"Fotonya belum ada.":                                      "The photo is missing.",
 	"Pengenalan otomatis belum dinyalakan.":                   "Recognising clothes is not switched on.",
 	"Baju ini tidak berhasil dikenali. Isi sendiri, ya.":      "This one was not recognised. Please fill it in yourself.",
@@ -41,7 +41,7 @@ var english = map[string]string{
 
 	"tanggal tidak dikenal":                           "Unknown date.",
 	"nama harus 1 sampai 60 huruf":                    "The name needs 1 to 60 characters.",
-	"warna paling panjang 30 huruf":                   "The colour can be 30 characters at most.",
+	"terlalu banyak warna":                            "Too many colours.",
 	"nama atau warna berisi huruf yang tidak dikenal": "The name or colour has unknown characters.",
 	"jenis baju tidak dikenal":                        "Unknown type of clothing.",
 	"ukuran tidak dikenal":                            "Unknown fit.",

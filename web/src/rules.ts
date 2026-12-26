@@ -138,15 +138,15 @@ const WORDS: [Kind, RegExp][] = [
 ]
 /** What a name such as "Tas kecil hitam" says about the kind. */
 export function kindFrom(name: string): Kind | undefined {
-  const n = name.trim().toLowerCase()
+  const n = name.trim().toLowerCase().replace(/ (with|in|and) .*$/, '').replace(/\bdress (?=shirt|pants|trousers|shoes)/, '')
   // English puts the noun last: a "denim jacket", a "sweater dress", a "striped shirt".
   const inside = n.match(/.* (dress|skirt|jacket|cardigan|coat|vest|shoes|heels|bag|hat)\b/)?.[1], last = n.split(/\s+/).at(-1)!
   return (inside && NOUNS[inside]) || WORDS.find(([, w]) => w.test(n))?.[0] || (Object.hasOwn(NOUNS, last) ? NOUNS[last] : undefined)
 }
 const NOUNS: Record<string, Kind> = {
-  dress: 'terusan', gown: 'terusan', jumpsuit: 'terusan', skirt: 'bawahan', trousers: 'bawahan', pants: 'bawahan', shorts: 'bawahan', culottes: 'bawahan', leggings: 'bawahan', jeans: 'bawahan',
-  shirt: 'atasan', 't-shirt': 'atasan', tee: 'atasan', top: 'atasan', blouse: 'atasan', sweater: 'atasan', jumper: 'atasan', hoodie: 'atasan',
-  jacket: 'luaran', cardigan: 'luaran', coat: 'luaran', vest: 'luaran', blazer: 'luaran', shoes: 'sepatu', heels: 'sepatu', flats: 'sepatu', sneakers: 'sepatu', trainers: 'sepatu', boots: 'sepatu', sandals: 'sepatu', loafers: 'sepatu',
-  bag: 'tas', handbag: 'tas', backpack: 'tas', headscarf: 'kerudung', scarf: 'kerudung', hijab: 'kerudung', necklace: 'perhiasan', earrings: 'perhiasan', bracelet: 'perhiasan', ring: 'perhiasan', watch: 'perhiasan',
+  dress: 'terusan', gown: 'terusan', jumpsuit: 'terusan', overalls: 'terusan', sundress: 'terusan', skirt: 'bawahan', trousers: 'bawahan', pants: 'bawahan', shorts: 'bawahan', culottes: 'bawahan', leggings: 'bawahan', jeans: 'bawahan', sweatpants: 'bawahan', joggers: 'bawahan', tights: 'bawahan',
+  shirt: 'atasan', 't-shirt': 'atasan', tee: 'atasan', top: 'atasan', blouse: 'atasan', sweater: 'atasan', jumper: 'atasan', hoodie: 'atasan', sweatshirt: 'atasan', tunic: 'atasan', camisole: 'atasan',
+  jacket: 'luaran', cardigan: 'luaran', coat: 'luaran', vest: 'luaran', blazer: 'luaran', shoes: 'sepatu', heels: 'sepatu', flats: 'sepatu', sneakers: 'sepatu', trainers: 'sepatu', boots: 'sepatu', sandals: 'sepatu', loafers: 'sepatu', pumps: 'sepatu',
+  bag: 'tas', handbag: 'tas', backpack: 'tas', headscarf: 'kerudung', scarf: 'kerudung', hijab: 'kerudung', shawl: 'kerudung', necklace: 'perhiasan', earrings: 'perhiasan', bracelet: 'perhiasan', ring: 'perhiasan', watch: 'perhiasan',
   hat: 'topi', cap: 'topi', beanie: 'topi', belt: 'sabuk',
 }

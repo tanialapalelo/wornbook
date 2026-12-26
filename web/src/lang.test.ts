@@ -24,6 +24,8 @@ test('colours are split also when written the old way', () => {
   expect(splitColours('biru tua, merah muda')).toEqual(['biru tua', 'merah muda'])
   expect(splitColours('cokelat abu')).toEqual(['cokelat', 'abu'])
   expect(splitColours('hijau lumut')).toEqual(['hijau lumut'])
+  expect(splitColours('Navy, abu-abu')).toEqual(['biru tua', 'abu'])
+  expect(splitColours('coklat muda putih')).toEqual(['cokelat muda', 'putih'])
   expect(splitColours('')).toEqual([])
   expect(colourWord('biru tua')).toBe('navy')
 })

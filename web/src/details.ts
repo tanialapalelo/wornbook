@@ -66,17 +66,20 @@ export function details(d: Details & { sample?: boolean }, items: Item[], isNew 
     read: (): Details => ({
       // An example garment keeps its own name, also when it is shown translated.
       name: shown && name.value === shown ? d.name : name.value.trim() || (isNew ? own() : ''),
-      color: colour.chosen().join(', ').slice(0, 30), type: kindNow(), fit: fit.chosen()[0] as Fit, occasions: suits.chosen(),
+      color: colour.chosen().join(', '), type: kindNow(), fit: fit.chosen()[0] as Fit, occasions: suits.chosen(),
     }),
     /** The colours found on the photo; the first one is chosen when there was none. */
     colours(found: Colour[]) {
-      const none = !colour.chosen().length
+      const none = isNew && !colour.chosen().length // never a colour nobody chose on clothes that are there already
       found.forEach((c, n) => addColour(c.id, none && !n, c.hex))
       suggest()
     },
     write(v: Partial<Details>) {
       if (v.name) name.value = v.name.slice(0, 60)
-      if (v.color) for (const c of splitColours(v.color)) addColour(c, true)
+      if (v.color) {
+        for (const b of colour.boxes) b.checked = false // instead of what was measured
+        for (const c of splitColours(v.color)) addColour(c, true)
+      }
       if (v.type) { setKind(v.type); guess = false }
       // Only the first three are recognised from a photo.
       if (v.occasions) for (const b of suits.boxes) if ((OCCASIONS as readonly string[]).includes(b.value)) b.checked = v.occasions.includes(b.value)

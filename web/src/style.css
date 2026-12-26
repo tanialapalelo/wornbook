@@ -275,6 +275,8 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
 
 @media(min-width:861px) and (max-width:1100px){
   .halaman{padding-inline:24px}
+  .kepala{gap:12px}
+  .kepala .panjang{display:none}
   .kaki{flex-direction:column;align-items:stretch;gap:0}
   .kaki .aksi>.utama{flex:1}
 }
@@ -343,6 +345,8 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
   .buku{padding:6px}
   .halaman{padding:4px 16px 8px}
   .kepala{gap:14px;font-size:15px}
+  .kepala .panjang{display:none}
+  .tambah .nama{padding-right:44px}
   .cetak{display:none}
   .merek{margin-top:-4px;padding:8px 12px 4px;font-size:22px}
   .kepala{min-height:44px}

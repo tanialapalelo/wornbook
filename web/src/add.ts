@@ -35,6 +35,11 @@ export function openAdd(room: Room, tagging: boolean) {
   }
   const title = el('h1', { className: 'judul' }), count = el('small', { aria: { role: 'status' } })
   const stage = el('div', { className: 'pajang' }), under = el('div', { className: 'bawahnya', aria: { live: 'polite' } })
+  // Kept, so nobody loses the button they are on when another photo is ready.
+  const told = el('p')
+  const swap = el('button', { type: 'button', className: 'tautan', onclick: () => { const e = now!; e.picture = e.picture === e.whole ? e.cut! : e.whole; show(e); draw() } })
+  const drop = el('button', { type: 'button', className: 'tautan', onclick: () => { const e = now!; now = after(e); all.splice(all.indexOf(e), 1); draw(); (d.querySelector<HTMLElement>('.nama input, .utama input') ?? drop).focus() } }, t('Buang foto ini', 'Drop this photo'))
+  under.append(told, swap, drop)
   const strip = el('div', { className: 'antre' }), more = files(t('foto lagi', 'more photos'), 'pena lagi')
   const asking = el('div', { className: 'tanyaan' })
   const every = el('button', { type: 'button' }), save = el('button', { className: 'utama' })
@@ -81,11 +86,15 @@ export function openAdd(room: Room, tagging: boolean) {
   async function prepare(e: Entry) {
     e.state = 'cutting'
     draw()
-    const photo = await open(e.file)
-    e.picture = e.whole = await toJPEG(photo)
+    const photo = await open(e.file), gone = () => closed || !all.includes(e)
+    const whole = await toJPEG(photo)
+    if (gone()) return
+    e.picture = e.whole = whole
     show(e)
     draw()
-    e.cut = await cutOut(photo).catch(() => null)
+    const cut = await cutOut(photo).catch(() => null)
+    if (gone()) return // nothing leaves this device for a photo that was dropped
+    e.cut = cut
     e.picture = e.cut ?? e.whole
     show(e)
     const form = details({ name: '', type: 'atasan', color: '', occasions: ['kantor', 'santai'], fit: 'muat' }, room.items, true)
@@ -122,7 +131,7 @@ export function openAdd(room: Room, tagging: boolean) {
     if (!e || e.state === 'saved') return d.close()
     void busy(save, sticking, async () => { await store(e); if (now === e) now = after(e) ?? e }).then(draw)
   }
-  every.onclick = () => void busy(every, sticking, async () => { for (const e of all.filter(e => e.state === 'ready')) { await store(e); draw() } }).then(draw)
+  every.onclick = () => void busy(every, sticking, async () => { for (const e of all.filter(e => e.state === 'ready')) if (all.includes(e)) { await store(e); draw() } }).then(draw)
 
   function drawStrip() {
     const focus = document.activeElement?.id
@@ -140,7 +149,7 @@ export function openAdd(room: Room, tagging: boolean) {
     const saved = all.filter(e => e.state === 'saved'), last = room.items.slice(-6).reverse()
     title.textContent = saved.length ? t('sudah di buku', 'in the book') : t('baju baru', 'new clothes')
     count.textContent = ''
-    under.replaceChildren()
+    told.hidden = swap.hidden = drop.hidden = true
     stage.replaceChildren(saved.length ? el('div', { className: 'barisan' }, ...saved.map(e => el('img', { src: e.img.src, alt: e.form!.read().name })))
       : el('div', { className: 'ajakan' },
         el('p', {}, t('Satu barang per foto. Baju digantung atau dibentangkan; sepatu, tas, dan aksesoris di alas polos.', 'One piece per photo. Hang clothes up or lay them flat; put shoes, bags and accessories on something plain.')),
@@ -168,10 +177,12 @@ export function openAdd(room: Room, tagging: boolean) {
     title.textContent = t('baju baru', 'new clothes')
     count.textContent = all.length > 1 ? t(`${all.indexOf(e) + 1} dari ${all.length} foto`, `photo ${all.indexOf(e) + 1} of ${all.length}`) : ''
     stage.replaceChildren(e.picture ? e.img : el('p', {}, e.state === 'failed' ? e.file.name : t('Menunggu giliran…', 'Waiting for its turn…')))
-    const swap = el('button', { type: 'button', className: 'tautan', onclick: () => { e.picture = e.picture === e.whole ? e.cut! : e.whole; show(e); draw() } },
-      e.picture === e.whole ? t('Hapus latar', 'Remove background') : t('Pakai foto utuh', 'Use the whole photo'))
-    const drop = el('button', { type: 'button', className: 'tautan', onclick: () => { now = after(e); all.splice(all.indexOf(e), 1); draw() } }, t('Buang foto ini', 'Drop this photo'))
-    under.replaceChildren(e.state === 'cutting' ? el('p', {}, t('Menghapus latar…', 'Removing the background…')) : e.note ? el('p', {}, e.note) : '', ready && e.cut && !wait ? swap : '', wait ? '' : drop)
+    const note = e.state === 'cutting' ? t('Menghapus latar…', 'Removing the background…') : e.note
+    if (told.textContent !== note) told.textContent = note
+    told.hidden = !note
+    swap.textContent = e.picture === e.whole ? t('Hapus latar', 'Remove background') : t('Pakai foto utuh', 'Use the whole photo')
+    swap.hidden = !ready || !e.cut || wait
+    drop.hidden = wait
 
     const form = ready ? e.form! : undefined
     if (!form) asking.replaceChildren(el('p', { className: 'pena' }, e.state === 'failed' ? t('foto ini tidak bisa dipakai', "this photo can't be used") : t('sebentar, sedang digunting…', 'one moment, cutting it out…')))
@@ -188,4 +199,5 @@ export function openAdd(room: Room, tagging: boolean) {
     save.textContent = left.length > 1 ? t('Tempel, berikutnya', 'Stick it in, next one') : t('Tempel', 'Stick it in')
   }
   draw()
+  stage.querySelector('input')?.focus()
 }

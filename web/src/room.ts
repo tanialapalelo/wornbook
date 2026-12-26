@@ -251,7 +251,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   /** A lock holds against Acak; choosing something else by hand ends it, and says so. */
   function tellUnlocked(kept: Item[]) {
     const off = kept.filter(i => room.outfit[i.type]?.id !== i.id)
-    if (off.length) say(t(`${off.map(nameOf).join(' dan ')} dilepas, jadi tidak dikunci lagi.`, `${off.map(nameOf).join(' and ')} came off, so no longer kept.`))
+    if (off.length) say(t(`${off.map(nameOf).join(' dan ')} dilepas, jadi tidak dikunci lagi.`, `${off.map(nameOf).join(' and ')} came off, so ${off.length > 1 ? 'they are' : 'it is'} no longer kept.`))
   }
   /** Back to "Semua" when the last garment of the chosen occasion went. */
   function occasionGone() {
@@ -265,7 +265,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     room.outfit = shuffle(room.items, room.outfit, Object.fromEntries(KINDS.map(k => [k, locked(k)])) as Pins, occasion, useCount(room.week, day))
     play('balik')
     if (!isComplete(room.outfit)) {
-      say(occasion ? t(`Belum cukup baju yang muat untuk ${occasion}. Tambah baju, atau pilih acara lain.`, `Not enough clothes that fit for ${occasionWord(occasion)}. Add some, or choose another occasion.`)
+      say(occasion ? t(`Belum cukup baju yang muat untuk ${occasion}. Tambah baju, atau pilih acara lain.`, `Not enough clothes for “${label(occasion)}”. Add some, or choose another occasion.`)
         : t('Belum cukup baju yang muat. Perlu atasan dan bawahan, atau satu terusan.', 'Not enough clothes that fit. You need a top and bottoms, or a dress.'))
     }
   }
@@ -478,7 +478,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     if (!nodes.length) {
       const nothing = group === EXTRAS && !items.some(i => ACCESSORIES.includes(i.type))
       tray.replaceChildren(el('p', {}, nothing ? t('Belum ada aksesoris. Foto tas, kerudung, perhiasan, topi, atau ikat pinggang, lalu tambahkan seperti baju.', 'No accessories yet. Photograph a bag, headscarf, jewellery, hat or belt, and add it like clothes.')
-        : done ? '' : occasion ? t(`Tidak ada lagi yang muat untuk ${occasion}.`, `Nothing else that fits for ${occasionWord(occasion)}.`) : t('Tidak ada lagi yang muat.', 'Nothing else that fits.')),
+        : done ? '' : occasion ? t(`Tidak ada lagi yang muat untuk ${occasion}.`, `Nothing else for “${label(occasion)}”.`) : t('Tidak ada lagi yang muat.', 'Nothing else that fits.')),
       nothing ? el('button', { type: 'button', className: 'tautan', onclick: () => add.click() }, t('Tambah aksesoris', 'Add accessories')) : '')
     }
   }

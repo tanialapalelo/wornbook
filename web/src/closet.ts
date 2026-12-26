@@ -16,7 +16,7 @@ export function openCloset(room: Room) {
     const note = (i: Item) => {
       if (i.fit !== 'muat') return i.fit === 'sempit' ? t('Sempit', 'Tight') : t('Longgar', 'Loose')
       const worn = room.week.filter(ids => ids.includes(i.id)).length
-      return worn ? t(`Dipakai ${worn} hari`, `On ${many(worn, '', 'day')} this week`) : ''
+      return worn ? t(`Dipakai ${worn} hari`, `Planned on ${many(worn, '', 'day')}`) : ''
     }
     const cards = shown.map(i => el('button', { type: 'button', onclick: () => one(i) },
       el('span', { className: 'foto' }, el('img', { src: imageURL(i.id), alt: '', loading: 'lazy' })), el('b', {}, nameOf(i)), !!note(i) && el('small', {}, note(i))))

@@ -95,7 +95,8 @@ test('the name gives the kind away', () => {
   const names = { 'Tas kecil hitam': 'tas', ' ikat pinggang cokelat': 'sabuk', 'Jam tangan': 'perhiasan', 'Rok plisket': 'bawahan', 'Kaos putih': 'atasan', Gamis: 'terusan', 'Pashmina krem': 'kerudung',
     'Sendal jepit': 'sepatu', 'High heels hitam': 'sepatu', 'Slip on': 'sepatu', 'Jas hitam': 'luaran', 'Denim jacket': 'luaran', 'Jeans jacket': 'luaran', 'Crop cardigan': 'luaran',
     'Long dress': 'terusan', 'Batik dress hijau': 'terusan', 'Midi skirt': 'bawahan', Handbag: 'tas', 'Shoulder bag': 'tas', 'Kemeja jeans': 'atasan', 'Celana jeans': 'bawahan',
-    'Striped shirt': 'atasan', 'Blue jeans': 'bawahan', 'Navy blazer': 'luaran', 'Gold earrings': 'perhiasan', 'Red belt': 'sabuk', Scarf: 'kerudung', 'White T-shirt': 'atasan' }
+    'Striped shirt': 'atasan', 'Blue jeans': 'bawahan', 'Navy blazer': 'luaran', 'Gold earrings': 'perhiasan', 'Red belt': 'sabuk', Scarf: 'kerudung', 'White T-shirt': 'atasan',
+    'White dress shirt': 'atasan', 'Black dress pants': 'bawahan', 'Trousers with pleats': 'bawahan', 'Brown dress shoes': 'sepatu', Sundress: 'terusan', Pumps: 'sepatu' }
   for (const [name, kind] of Object.entries(names)) expect(kindFrom(name)).toBe(kind)
   expect(kindFrom('Rokok')).toBeUndefined()
   expect(kindFrom('Biru')).toBeUndefined()

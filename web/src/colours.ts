@@ -11,15 +11,19 @@ export const COLOURS = TABLE.map(([id]) => id)
 export const colourWord = (id: string) => (lang === 'en' && TABLE.find(c => c[0] === id)?.[1]) || id
 export const colourHex = (id: string) => { const c = TABLE.find(c => c[0] === id); return c && `#${c[2].toString(16).padStart(6, '0')}` }
 
+/** Other ways to write them. */
+const ALSO: Record<string, string> = { 'abu-abu tua': 'abu tua', 'abu-abu': 'abu', coklat: 'cokelat', 'coklat muda': 'cokelat muda', navy: 'biru tua', 'biru dongker': 'biru tua', pink: 'merah muda', 'hijau tua': 'hijau', tosca: 'toska' }
+
 /** Splits "biru tua, putih" (or the older "biru tua putih") into colours; anything else stays one piece. */
 export function splitColours(text: string): string[] {
   const found: string[] = []
   let rest = text.trim().toLowerCase()
-  const names = [...COLOURS].sort((a, b) => b.length - a.length)
+  const names = [...COLOURS, ...Object.keys(ALSO)].sort((a, b) => b.length - a.length)
   while (rest) {
     const next = names.find(n => rest === n || rest.startsWith(`${n} `) || rest.startsWith(`${n},`))
     if (!next) return text.split(',').map(s => s.trim()).filter(s => !!s)
-    if (!found.includes(next)) found.push(next)
+    const id = ALSO[next] ?? next
+    if (!found.includes(id)) found.push(id)
     rest = rest.slice(next.length).replace(/^[\s,]+/, '')
   }
   return found
