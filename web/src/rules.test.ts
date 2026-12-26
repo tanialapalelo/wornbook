@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Item, Kind } from './api'
-import { ACCESSORIES, fill, kindFrom, isComplete, label, putOn, shuffle, toOutfit, useCount, occasionFor, occasionsOf, REST } from './rules'
+import { ACCESSORIES, fill, kindFrom, heading, isComplete, label, putOn, shuffle, toOutfit, useCount, occasionFor, occasionsOf, REST } from './rules'
 
 let id = 0
 const item = (type: Kind, more: Partial<Item> = {}): Item =>
@@ -94,7 +94,8 @@ test('accessories come along when they suit, one of each kind', () => {
 test('the name gives the kind away', () => {
   const names = { 'Tas kecil hitam': 'tas', ' ikat pinggang cokelat': 'sabuk', 'Jam tangan': 'perhiasan', 'Rok plisket': 'bawahan', 'Kaos putih': 'atasan', Gamis: 'terusan', 'Pashmina krem': 'kerudung',
     'Sendal jepit': 'sepatu', 'High heels hitam': 'sepatu', 'Slip on': 'sepatu', 'Jas hitam': 'luaran', 'Denim jacket': 'luaran', 'Jeans jacket': 'luaran', 'Crop cardigan': 'luaran',
-    'Long dress': 'terusan', 'Batik dress hijau': 'terusan', 'Midi skirt': 'bawahan', Handbag: 'tas', 'Shoulder bag': 'tas', 'Kemeja jeans': 'atasan', 'Celana jeans': 'bawahan' }
+    'Long dress': 'terusan', 'Batik dress hijau': 'terusan', 'Midi skirt': 'bawahan', Handbag: 'tas', 'Shoulder bag': 'tas', 'Kemeja jeans': 'atasan', 'Celana jeans': 'bawahan',
+    'Striped shirt': 'atasan', 'Blue jeans': 'bawahan', 'Navy blazer': 'luaran', 'Gold earrings': 'perhiasan', 'Red belt': 'sabuk', Scarf: 'kerudung', 'White T-shirt': 'atasan' }
   for (const [name, kind] of Object.entries(names)) expect(kindFrom(name)).toBe(kind)
   expect(kindFrom('Rokok')).toBeUndefined()
   expect(kindFrom('Biru')).toBeUndefined()
@@ -106,7 +107,8 @@ test('a top that became a dress leaves no trousers under it', () => {
 })
 
 test('labels', () => {
-  expect(['di rumah', 'wfh', 'wfo'].map(label)).toEqual(['Di rumah', 'WFH', 'WFO'])
+  expect(['di rumah', 'wfh', 'kantor', 'arisan'].map(label)).toEqual(['At home', 'WFH', 'Office', 'Arisan'])
+  expect(heading('Monday', 'kantor')).toBe('Monday, office')
 })
 
 test('a purpose nothing suits any more offers everything', () => {

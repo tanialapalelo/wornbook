@@ -34,7 +34,7 @@ type fakeAI struct {
 	hook  func()
 }
 
-func (f *fakeAI) Tag(context.Context, []byte) (ai.Tag, error) {
+func (f *fakeAI) Tag(context.Context, []byte, bool) (ai.Tag, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++

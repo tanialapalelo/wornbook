@@ -1,8 +1,9 @@
 // The rules of the game, without any screen: what can be worn together, what
 // suits the occasion, and how a shuffle picks.
+import { lang, occasionWord, t } from './lang'
 import type { Item, Kind, Occasion, Purpose } from './api'
 
-export const DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
+export const DAYS = lang === 'en' ? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
 /** The purpose of a day that needs no outfit. */
 export const REST: Purpose = '-'
 /** At most one of each in an outfit, and never needed. */
@@ -45,7 +46,12 @@ export const OCCASIONS = ['kantor', 'santai', 'kondangan'] as const
 export const occasionsOf = (items: Item[]): Occasion[] =>
   [...OCCASIONS, ...[...new Set(items.flatMap(i => i.occasions))].filter(o => !(OCCASIONS as readonly string[]).includes(o)).sort()]
 /** Capitals for what is read letter by letter: WFH. */
-export const label = (o: Occasion) => (/^wf[aho]$/.test(o) ? o.toUpperCase() : o.charAt(0).toUpperCase() + o.slice(1))
+export const label = (o: Occasion) => {
+  const word = occasionWord(o)
+  return /^wf[aho]$/.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)
+}
+/** The heading of a day: "Monday, office". */
+export const heading = (day: string, o: Occasion) => t(`${day} ${['kantor', 'kondangan', 'pesta'].includes(o) ? 'ke ' : ''}${o}`, `${day}, ${/^wf/.test(o) ? label(o) : occasionWord(o)}`)
 
 /** The clothes to offer for a purpose: an occasion nothing suits any more means all of them. */
 export const occasionFor = (p: Purpose, items: Item[]): Occasion | '' => (occasionsOf(items).includes(p) ? p : '')
@@ -133,10 +139,14 @@ const WORDS: [Kind, RegExp][] = [
 /** What a name such as "Tas kecil hitam" says about the kind. */
 export function kindFrom(name: string): Kind | undefined {
   const n = name.trim().toLowerCase()
-  // English puts the noun last: a "denim jacket", a "sweater dress".
-  const noun = n.match(/.* (dress|skirt|jacket|cardigan|coat|vest|shoes|heels|bag|hat)\b/)
-  return (noun && NOUNS[noun[1]!]) ?? WORDS.find(([, w]) => w.test(n))?.[0]
+  // English puts the noun last: a "denim jacket", a "sweater dress", a "striped shirt".
+  const inside = n.match(/.* (dress|skirt|jacket|cardigan|coat|vest|shoes|heels|bag|hat)\b/)?.[1], last = n.split(/\s+/).at(-1)!
+  return (inside && NOUNS[inside]) || WORDS.find(([, w]) => w.test(n))?.[0] || (Object.hasOwn(NOUNS, last) ? NOUNS[last] : undefined)
 }
 const NOUNS: Record<string, Kind> = {
-  dress: 'terusan', skirt: 'bawahan', jacket: 'luaran', cardigan: 'luaran', coat: 'luaran', vest: 'luaran', shoes: 'sepatu', heels: 'sepatu', bag: 'tas', hat: 'topi',
+  dress: 'terusan', gown: 'terusan', jumpsuit: 'terusan', skirt: 'bawahan', trousers: 'bawahan', pants: 'bawahan', shorts: 'bawahan', culottes: 'bawahan', leggings: 'bawahan', jeans: 'bawahan',
+  shirt: 'atasan', 't-shirt': 'atasan', tee: 'atasan', top: 'atasan', blouse: 'atasan', sweater: 'atasan', jumper: 'atasan', hoodie: 'atasan',
+  jacket: 'luaran', cardigan: 'luaran', coat: 'luaran', vest: 'luaran', blazer: 'luaran', shoes: 'sepatu', heels: 'sepatu', flats: 'sepatu', sneakers: 'sepatu', trainers: 'sepatu', boots: 'sepatu', sandals: 'sepatu', loafers: 'sepatu',
+  bag: 'tas', handbag: 'tas', backpack: 'tas', headscarf: 'kerudung', scarf: 'kerudung', hijab: 'kerudung', necklace: 'perhiasan', earrings: 'perhiasan', bracelet: 'perhiasan', ring: 'perhiasan', watch: 'perhiasan',
+  hat: 'topi', cap: 'topi', beanie: 'topi', belt: 'sabuk',
 }

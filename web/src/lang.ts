@@ -1,0 +1,32 @@
+// English and Indonesian, side by side where they are used: t('Simpan', 'Save').
+// What is stored (kinds, occasions, colours) stays Indonesian; only what is
+// shown changes.
+
+let chosen: 'en' | 'id' = 'en'
+try { if (localStorage.getItem('bahasa') === 'id') chosen = 'id' } catch { /* private mode */ }
+export const lang = chosen
+export const t = <T extends string>(id: T, en: T): T => (lang === 'id' ? id : en)
+/** "1 outfit", "3 outfits"; Indonesian needs no plural. */
+export const many = (n: number, id: string, one: string, more = `${one}s`) => `${n} ${lang === 'id' ? id : n === 1 ? one : more}`
+
+export function setLang(v: 'en' | 'id') {
+  try { localStorage.setItem('bahasa', v) } catch { /* private mode */ }
+  location.reload()
+}
+
+const OCCASIONS: Record<string, string> = {
+  kantor: 'office', santai: 'casual', kondangan: 'wedding', olahraga: 'sports', liburan: 'holiday', ibadah: 'worship', pesta: 'party', 'di rumah': 'at home',
+}
+/** The word for an occasion; one somebody made up is shown as it was typed. */
+export const occasionWord = (o: string) => (lang === 'en' && OCCASIONS[o]) || o
+/** The other way round, so "office" is the occasion that is already there. */
+export const occasionKey = (typed: string) => (lang === 'en' && Object.keys(OCCASIONS).find(k => OCCASIONS[k] === typed)) || typed
+
+// The example clothes come with Indonesian names.
+const SAMPLES: Record<string, string> = {
+  'Kemeja garis': 'Striped shirt', 'Kemeja putih': 'White shirt', 'Kaus putih': 'White tee', 'Blus bunga': 'Floral blouse', 'Kemeja marun': 'Maroon shirt',
+  'Sweater hijau': 'Green sweater', 'Blazer biru tua': 'Navy blazer', 'Jaket denim': 'Denim jacket', 'Blazer krem': 'Cream blazer', 'Jeans biru': 'Blue jeans',
+  'Kulot hitam': 'Black culottes', 'Celana cokelat muda': 'Light brown trousers', 'Rok polkadot': 'Polka dot skirt', 'Rok plisket': 'Pleated skirt',
+  'Terusan kotak': 'Checked dress', 'Sepatu hak hitam': 'Black heels', 'Sepatu flat hitam': 'Black flats', 'Sneakers merah muda': 'Pink sneakers',
+}
+export const nameOf = (i: { name: string; sample?: boolean }) => (lang === 'en' && i.sample && SAMPLES[i.name]) || i.name

@@ -194,7 +194,7 @@ func (d Deps) tag(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	tag, err := d.Tagger.Tag(r.Context(), photo)
+	tag, err := d.Tagger.Tag(r.Context(), photo, w.Header().Get("Content-Language") == "en")
 	if err != nil {
 		d.Logger.Error("tag failed", "err", err)
 		writeError(w, http.StatusBadGateway, "ai", "Baju ini tidak berhasil dikenali. Isi sendiri, ya.")

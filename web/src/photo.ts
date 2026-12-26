@@ -1,3 +1,4 @@
+import { t } from './lang'
 import { bounds, SIDE } from './mask'
 
 const LONG = 1100
@@ -9,7 +10,7 @@ function canvas(w: number, h: number) {
   return [c, c.getContext('2d', { willReadFrequently: true })!] as const
 }
 const toBlob = (c: HTMLCanvasElement, type: string) => new Promise<Blob>((ok, no) =>
-  c.toBlob(b => (b ? ok(b) : no(new Error('Foto tidak bisa diproses.'))), type, 0.9))
+  c.toBlob(b => (b ? ok(b) : no(new Error(t('Foto tidak bisa diproses.', 'The photo could not be processed.')))), type, 0.9))
 
 /** Reads any photo the browser knows, turned upright and scaled down. */
 export async function open(file: Blob, long = LONG): Promise<HTMLCanvasElement> {
@@ -17,7 +18,7 @@ export async function open(file: Blob, long = LONG): Promise<HTMLCanvasElement> 
   try {
     img = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
-    throw new Error('Foto ini tidak bisa dibuka. Simpan dulu sebagai JPEG, lalu coba lagi.')
+    throw new Error(t('Foto ini tidak bisa dibuka. Simpan dulu sebagai JPEG, lalu coba lagi.', 'This photo could not be opened. Save it as a JPEG first, then try again.'))
   }
   const f = Math.min(1, long / Math.max(img.width, img.height))
   const [c, x] = canvas(img.width * f, img.height * f)

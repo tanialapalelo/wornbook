@@ -2,6 +2,7 @@
 import { imageURL, type Item, type Kind } from './api'
 import { el } from './dom'
 import { icon } from './icons'
+import { nameOf, t } from './lang'
 import type { Outfit } from './rules'
 
 export const sticker = (i: Item) => el('img', { src: imageURL(i.id), alt: '', decoding: 'sync', draggable: false })
@@ -80,10 +81,10 @@ export function collage(o: Outfit, page: Page) {
     const p = put(item, spot), at = k === 'topi' && o.luaran ? { x: 0.73, y: 0.47 } : LABELS[k], locked = page.locked(k)
     const b = el('button', {
       type: 'button', id: `pakai-${k}`, className: 'lekat', onclick: () => page.pick(k),
-      aria: { pressed: String(page.chosen === k), label: `${item.name}${locked ? ', dikunci' : ''}` },
+      aria: { pressed: String(page.chosen === k), label: `${nameOf(item)}${locked ? t(', dikunci', ', kept') : ''}` },
     }, sticker(item))
     const name = el('span', { className: `sebut ${at.side ?? 'kecil'}`, onclick: () => page.pick(k), aria: { hidden: 'true' } },
-      locked && icon('lock'), el('span', {}, item.name))
+      locked && icon('lock'), el('span', {}, nameOf(item)))
     Object.assign(name.style, { left: `${at.x * 100}%`, top: `${at.y * 100}%` })
     box.append(lay(p, b, 1), name)
   }

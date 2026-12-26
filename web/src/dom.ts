@@ -1,4 +1,5 @@
 import { icon } from './icons'
+import { t } from './lang'
 
 type Props<K extends keyof HTMLElementTagNameMap> = Partial<Omit<HTMLElementTagNameMap[K], 'style'>> & { aria?: Record<string, string> }
 
@@ -21,8 +22,19 @@ export function select<T extends string>(label: string, options: readonly (reado
 
 /** A modal window with a title and a way out. Closing it removes it. */
 export function dialog(title: string, body: Node, onClose: () => void = () => {}) {
-  const close = el('button', { type: 'button', className: 'panah', aria: { label: 'Tutup' } }, icon('close'))
+  const close = el('button', { type: 'button', className: 'panah', aria: { label: t('Tutup', 'Close') } }, icon('close'))
   const d = el('dialog', { aria: { label: title } }, el('header', {}, el('h1', {}, title), close), body)
+  close.onclick = () => d.close()
+  d.onclose = () => { d.remove(); onClose() }
+  document.body.append(d)
+  d.showModal()
+  return d
+}
+
+/** A window that is the book itself: two pages, with a way back at the top right. */
+export function spread(title: string, left: HTMLElement, right: HTMLElement, onClose: () => void = () => {}) {
+  const close = el('button', { type: 'button', className: 'panah tutup', aria: { label: t('Tutup', 'Close') } }, icon('close'))
+  const d = el('dialog', { className: 'buku', aria: { label: title } }, left, right, close)
   close.onclick = () => d.close()
   d.onclose = () => { d.remove(); onClose() }
   document.body.append(d)
@@ -40,7 +52,7 @@ export function say(text: string) {
   p.textContent = text
   setTimeout(() => p.remove(), 6000)
 }
-export const problem = (e: unknown) => say(e instanceof Error ? e.message : 'Ada yang salah. Coba lagi.')
+export const problem = (e: unknown) => say(e instanceof Error ? e.message : t('Ada yang salah. Coba lagi.', 'Something went wrong. Try again.'))
 
 /** Runs a slow action with its button switched off, and reports a failure. */
 export async function busy(button: HTMLButtonElement, label: string, action: () => Promise<void>) {
