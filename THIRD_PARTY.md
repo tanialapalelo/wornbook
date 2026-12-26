@@ -14,5 +14,7 @@
 - **Icons (`web/src/icons.ts`)**, from
   [Lucide](https://github.com/lucide-icons/lucide), ISC License
   ([licenses/lucide.txt](licenses/lucide.txt)).
+- **Weather data**, from [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0,
+  free for non-commercial use. Fetched while running, not part of the repository.
 - **Fonts (`web/src/fonts`)**, La Belle Aurore by Kimberly Geswein and Lora by
   the Lora Project Authors, SIL Open Font License 1.1, texts next to the files.

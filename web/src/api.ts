@@ -28,10 +28,21 @@ export interface History {
   days: Saved[]
   /** What each weekday is for, Monday first. */
   usual: Purpose[]
+  notes: Note[]
 }
+/** What was written about a date, and whether it has a photo. */
+export interface Note { day: string; note: string; photo: boolean }
+/** An outfit to wear again. */
+export interface Favourite { id: number; items: number[] }
+export interface Place { name: string; region: string; lat: number; lon: number }
+export interface Forecast { day: string; code: number; min: number; max: number; rain: number }
+/** The weather at the chosen place; without one both are empty. */
+export interface Sky { place: string; days: Forecast[] }
 export interface Item extends Details {
   id: number
   sample: boolean
+  /** In the wash: owned, but not offered. */
+  washing: boolean
   width: number
   height: number
 }
@@ -71,6 +82,10 @@ const run = async (method: string, path: string, body?: unknown) => {
 export const imageURL = (id: number) => `/api/items/${id}/image`
 export const tryOnURL = (id: number) => `/api/tryon/${id}/image`
 
+/** Counts up when a photo is replaced, so the page asks for the new one. */
+const taken = new Map<string, number>()
+export const photoURL = (day: string) => `/api/days/${day}/photo?v=${taken.get(day) ?? 0}`
+
 export const api = {
   session: () => json<Session>('GET', '/auth/session'),
   login: (email: string, password: string) => json<Session>('POST', '/auth/login', { email, password }),
@@ -97,6 +112,19 @@ export const api = {
   /** Says what a date without an outfit is for; refused (409) when it has one after all. */
   setDay: (day: string, occasion: Purpose | null) => run('PUT', `/days/${day}`, { occasion }),
   setUsual: (days: Purpose[]) => run('PUT', '/week', { days }),
+
+  wash: (items: number[], washing: boolean) => run('PUT', '/laundry', { items, washing }),
+  favourites: () => json<Favourite[]>('GET', '/favourites'),
+  addFavourite: (items: number[]) => json<{ id: number }>('POST', '/favourites', { items }),
+  removeFavourite: (id: number) => run('DELETE', `/favourites/${id}`),
+  setNote: (day: string, note: string) => run('PUT', `/days/${day}/note`, { note }),
+  setPhoto: async (day: string, photo: Blob | null) => {
+    await (photo ? send('PUT', `/days/${day}/photo`, photo, photo.type) : send('DELETE', `/days/${day}/photo`))
+    taken.set(day, (taken.get(day) ?? 0) + 1)
+  },
+  weather: () => json<Sky>('GET', '/weather'),
+  places: (name: string) => json<Place[]>('POST', '/places', { name }),
+  setPlace: ({ name, lat, lon }: Place) => run('PUT', '/place', { name, lat, lon }),
 
   body: async () => {
     const res = await send('GET', '/body')
