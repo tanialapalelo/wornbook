@@ -60,7 +60,7 @@ var english = map[string]string{
 	"terlalu banyak baju":                                  "Too many clothes.",
 	"rentang tanggal paling panjang dua bulan":             "Two months at a time at most.",
 	"seminggu ada tujuh hari":                              "A week has seven days.",
-	"satu outfit paling banyak sepuluh barang":             "An outfit has ten pieces at most.",
+	"satu outfit paling banyak tiga belas barang":          "An outfit has thirteen pieces at most.",
 	"tanggal ini terlalu jauh":                             "That date is too far away.",
-	"pilih satu sampai sepuluh barang":                     "Choose one to ten pieces.",
+	"pilih satu sampai tiga belas barang":                  "Choose one to thirteen pieces.",
 }

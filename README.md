@@ -10,8 +10,8 @@ English or Indonesian.
   and everything else that suits. Tap a sticker to change it, lock what you like
   and shuffle the rest. A lock belongs to that one piece. Clothes marked too small stay out of the way, and what you wore
   least this week comes first.
-- **Accessories**: a bag, headscarf, jewellery, hat and belt can go with any
-  outfit, one of each.
+- **Accessories**: up to two bags and four pieces of jewellery, a headscarf, hat
+  and belt can go with any outfit.
 - **Favourites**: the heart keeps an outfit to wear again on another day.
 - **Laundry**: clothes in the wash hang on a line and are not offered until they
   are clean again.

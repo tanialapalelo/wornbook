@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Item, Kind } from './api'
-import { ACCESSORIES, fill, kindFrom, heading, isComplete, label, putOn, shuffle, toOutfit, useCount, occasionFor, occasionsOf, REST, suits } from './rules'
+import { ACCESSORIES, fill, isFull, renew, slotWith, kindFrom, heading, isComplete, label, putOn, shuffle, toOutfit, useCount, occasionFor, occasionsOf, REST, suits } from './rules'
 
 let id = 0
 const item = (type: Kind, more: Partial<Item> = {}): Item =>
@@ -123,4 +123,23 @@ test('a purpose nothing suits any more offers everything', () => {
 test('clothes in the wash are not offered', () => {
   const clean = item('atasan'), dirty = item('atasan', { washing: true })
   expect([clean, dirty].map(i => suits(i, ''))).toEqual([true, false])
+})
+
+test('jewellery and a second bag come along, and a pressed one is swapped', () => {
+  const j = Array.from({ length: 5 }, () => item('perhiasan')), bags = [item('tas'), item('tas')], hats = [item('topi'), item('topi')]
+  let o = j.slice(0, 4).reduce((o, i) => putOn(o, i), putOn(putOn({}, tops[0]!), skirt))
+  expect(isFull(o, 'perhiasan')).toBe(true)
+  expect(Object.values(putOn(o, j[4]!, slotWith(o, j[1]!.id))).filter(i => i.type === 'perhiasan')).toEqual([j[0], j[4], j[2], j[3]])
+  o = putOn(putOn(putOn(putOn(o, bags[0]!), bags[1]!), hats[0]!), hats[1]!)
+  expect([o.tas, o['tas-2'], o.topi]).toEqual([bags[0], bags[1], hats[1]])
+  const all = [...tops, skirt, ...j, ...bags, ...hats], ids = Object.values(o).map(i => i.id)
+  expect(Object.values(toOutfit(ids, all)).map(i => i.id).sort()).toEqual([...ids].sort())
+  // Taking one off or changing its kind leaves the others where they are.
+  delete o['perhiasan-2']
+  expect(renew(o, all)).toEqual(o)
+  expect(renew(o, all.map(i => (i === j[2] ? { ...i, type: 'sabuk' as const } : i)))).toMatchObject({ perhiasan: j[0], 'perhiasan-4': j[3], sabuk: { id: j[2]!.id } })
+  for (let n = 0; n < 50; n++) {
+    const next = shuffle([...all, item('tas')], o, { 'tas-2': true, 'perhiasan-4': true }, 'kantor', new Map())
+    expect(Object.values(next).filter(i => ['tas', 'perhiasan'].includes(i.type)).map(i => i.id).sort()).toEqual([bags[1]!.id, j[3]!.id].sort())
+  }
 })

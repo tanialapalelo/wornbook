@@ -128,6 +128,7 @@ small{font-size:14px;color:var(--teks2)}
 .lekat[aria-pressed=true]::after{content:"";position:absolute;inset:-13% -15%;background:var(--lingkar-pena) 0 0/100% 100% no-repeat;pointer-events:none}
 /* A belt is thin; the place to press is not. */
 .lekat::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);translate:-50% -50%}
+.lekat.rapat::before{width:12.5cqw;height:11.5cqw}
 .lekat:focus-visible{outline-offset:4px}
 .jenis button:focus-visible,.acara button:focus-visible{outline-offset:-2px}
 .sebut{position:absolute;max-width:30%;font:clamp(19px,4.9cqw,27px)/1.05 var(--pena);color:var(--tinta);cursor:pointer;text-transform:lowercase}

@@ -11,7 +11,7 @@ import { openLaundry } from './laundry'
 import { openOccasions, openUsual } from './occasions'
 import { circle, fly, land, pop, slide, write as pen } from './motion'
 import { collage, picture, sticker } from './page'
-import { ACCESSORIES, DAYS, fill, heading, isComplete, KINDS, label, occasionFor, occasionsOf, putOn, REST, shuffle, suits, toOutfit, useCount, type Outfit, type Pins } from './rules'
+import { ACCESSORIES, DAYS, fill, heading, isComplete, isFull, kindOf, KINDS, label, occasionFor, occasionsOf, putOn, renew, REST, shuffle, SLOTS, slotsOf, slotWith, suits, toOutfit, useCount, type Outfit, type Pins, type Slot } from './rules'
 import { play, setSound, soundOn } from './sound'
 import { themes } from './theme'
 import { openTryOn } from './tryon'
@@ -102,10 +102,10 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const date = (d: number) => plus(week0, d)
   let day = 0, occasion: Occasion | '' = '', done = false
   let asked = false // the whole week was opened by hand, so it stays also when days are missing
-  let locks: Partial<Record<Kind, number>> = {} // the id of the locked piece, so a lock can't move on to another
-  let saving = false, explained = false, told = false
-  let before: Outfit = {} // what was worn last of each kind
-  let chosen: Kind | '' = '' // the sticker that was pressed
+  let locks = new Set<number>() // by piece, so a lock can't move on to another
+  let saving = false, explained = false, added = false, told = false
+  let before: Outfit = {} // what was worn last in each place
+  let chosen: Slot | '' = '' // the sticker that was pressed
   let group = '' // the kind shown on the right page, or everything
 
   const pile = el('span', { className: 'tumpuk' }), pieces = el('span', { className: 'pena' })
@@ -205,7 +205,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       favourites = liked
       if (week === wanted) { saved = outfits; week0 = week }
       occasionGone()
-      room.outfit = toOutfit(Object.values(room.outfit).map(i => i.id), room.items)
+      room.outfit = renew(room.outfit, room.items)
       if (done ? broken() : !resting() && !isComplete(room.outfit)) start()
       draw()
     },
@@ -215,9 +215,10 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       const next = { ...item, name, type, color, occasions, fit }
       room.items = room.items.map(i => (i.id === item.id ? next : i))
       const gone = occasionGone(), kept = lockedPieces().filter(i => i.id !== item.id)
-      if (room.outfit[item.type]?.id === item.id) {
-        delete room.outfit[item.type]
-        if (fit !== 'sempit') room.outfit = putOn(room.outfit, next)
+      const at = slotWith(room.outfit, item.id)
+      if (at) {
+        delete room.outfit[at]
+        if (fit !== 'sempit') room.outfit = putOn(room.outfit, next, at)
         else say(t(`${nameOf(next)} ditandai sempit, jadi tidak ditawarkan lagi. Ada di Isi lemari.`, `${nameOf(next)} is marked tight, so it is no longer offered. It is still in My wardrobe.`))
         room.outfit = fill(room.outfit, room.items, before, occasion)
       }
@@ -235,8 +236,9 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
         o.items = o.items.filter(id => id !== item.id)
         o.gone.push(item.name)
       }
-      if (room.outfit[item.type]?.id === item.id) {
-        delete room.outfit[item.type]
+      const at = slotWith(room.outfit, item.id)
+      if (at) {
+        delete room.outfit[at]
         room.outfit = fill(room.outfit, room.items, before, occasion)
       }
       if (broken()) start()
@@ -260,15 +262,17 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     async wash(ids, dirty) {
       await api.wash(ids, dirty)
       room.items = room.items.map(i => (ids.includes(i.id) ? { ...i, washing: dirty } : i))
-      const kept = lockedPieces(), worn = Object.values(room.outfit).map(i => i.id)
-      room.outfit = toOutfit(worn, room.items)
+      const kept = lockedPieces()
+      room.outfit = renew(room.outfit, room.items)
       // What is only being tried changes; an outfit that was stuck in stays, with a word about it.
       const off = dirty && !done && !pasted(day) ? Object.values(room.outfit).filter(i => ids.includes(i.id)) : []
       if (off.length) {
         for (const i of off) {
-          delete room.outfit[i.type]
+          const at = slotWith(room.outfit, i.id)!
+          delete room.outfit[at]
+          if (slotsOf(i.type).some(s => room.outfit[s])) continue // there is still one of these on
           const other = room.items.find(o => o.type === i.type && suits(o, occasion))
-          if (other) room.outfit = putOn(room.outfit, other)
+          if (other) room.outfit = putOn(room.outfit, other, at)
         }
         room.outfit = fill(room.outfit, room.items, before, occasion)
         tellUnlocked(kept)
@@ -321,18 +325,27 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       const isNew = !occasionsOf(room.items).includes(name)
       await api.setOccasion(name, ids)
       room.items = room.items.map(i => ({ ...i, occasions: [...i.occasions.filter(o => o !== name), ...(ids.includes(i.id) ? [name] : [])] }))
-      room.outfit = toOutfit(Object.values(room.outfit).map(i => i.id), room.items)
+      room.outfit = renew(room.outfit, room.items)
       if (isNew && ids.length) choose(name)
       else if (occasion !== name) draw() // it is not about this day
       else refresh(occasionFor(name, room.items))
     },
     wear(item) {
       if (done) return say(t('Pilih dulu harinya, lalu bajunya.', 'Choose the day first, then the clothes.')) // never guess which day to change
+      // Another one of what was pressed takes its place; otherwise it comes along when there is room.
+      const at = slotWith(room.outfit, item.id) ?? (chosen && kindOf(chosen) === item.type ? chosen : undefined), places = slotsOf(item.type)
+      if (!at && places.length > 1) {
+        if (isFull(room.outfit, item.type)) return say(item.type === 'tas' ? t('Paling banyak dua tas. Tekan dulu tas yang mau diganti.', 'Two bags at most. Press the one to swap first.') : t('Paling banyak empat perhiasan. Tekan dulu yang mau diganti.', 'Four pieces of jewellery at most. Press the one to swap first.'))
+        if (!added && places.some(s => room.outfit[s])) {
+          say(t(`${nameOf(item)} ikut dipakai. Untuk mengganti, tekan dulu stikernya.`, `${nameOf(item)} added. To swap one instead, press its sticker first.`))
+          added = true
+        }
+      }
       before = { ...before, ...room.outfit }
       const kept = lockedPieces()
-      room.outfit = fill(putOn(room.outfit, item), room.items, before, occasion)
+      room.outfit = fill(putOn(room.outfit, item, at), room.items, before, occasion)
       tellUnlocked(kept)
-      if (chosen) chosen = item.type
+      if (chosen) chosen = slotWith(room.outfit, item.id)!
       play('tempel')
       draw()
     },
@@ -412,7 +425,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   function wearAgain(f: Favourite) {
     if (done) return say(t('Pilih dulu harinya, lalu outfitnya.', 'Choose the day first, then the outfit.'))
     before = { ...before, ...room.outfit }
-    locks = {}
+    locks = new Set()
     const all = room.items.filter(i => f.items.includes(i.id)), off = all.filter(i => !suits(i, ''))
     room.outfit = fill(toOutfit(all.filter(i => !off.includes(i)).map(i => i.id), room.items), room.items, before, occasion)
     if (off.length) say(t(`${off.map(nameOf).join(', ')} tidak bisa dipakai sekarang.`, `${off.map(nameOf).join(', ')} can't be worn now.`))
@@ -432,11 +445,11 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const weekReady = () => todo() < 0
   /** The recap came by itself, and a day needs an outfit again. */
   const broken = () => done && !asked && !weekReady()
-  const locked = (k: Kind) => !!room.outfit[k] && locks[k] === room.outfit[k].id
-  const lockedPieces = () => KINDS.filter(locked).map(k => room.outfit[k]!)
+  const locked = (s: Slot) => !!room.outfit[s] && locks.has(room.outfit[s].id)
+  const lockedPieces = () => SLOTS.filter(locked).map(s => room.outfit[s]!)
   /** A lock holds against Acak; choosing something else by hand ends it, and says so. */
   function tellUnlocked(kept: Item[]) {
-    const off = kept.filter(i => room.outfit[i.type]?.id !== i.id)
+    const off = kept.filter(i => !slotWith(room.outfit, i.id))
     if (off.length) say(t(`${off.map(nameOf).join(' dan ')} dilepas, jadi tidak dikunci lagi.`, `${off.map(nameOf).join(' and ')} came off, so ${off.length > 1 ? 'they are' : 'it is'} no longer kept.`))
   }
   /** Back to "Semua" when the last garment of the chosen occasion went. */
@@ -448,7 +461,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
   function mixUp() {
     before = { ...before, ...room.outfit }
-    room.outfit = shuffle(room.items, room.outfit, Object.fromEntries(KINDS.map(k => [k, locked(k)])) as Pins, occasion, useCount(room.week, day), Math.random, coatChance(room.sky, date(day)))
+    room.outfit = shuffle(room.items, room.outfit, Object.fromEntries(SLOTS.map(s => [s, locked(s)])) as Pins, occasion, useCount(room.week, day), Math.random, coatChance(room.sky, date(day)))
     play('balik')
     if (!isComplete(room.outfit)) {
       say(occasion ? t(`Belum cukup baju yang muat untuk ${occasion}. Tambah baju, atau pilih acara lain.`, `Not enough clothes for “${label(occasion)}”. Add some, or choose another occasion.`)
@@ -496,7 +509,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     remember(REST)
     before = { ...before, ...room.outfit }
     room.outfit = {}
-    locks = {}
+    locks = new Set()
     occasion = chosen = group = ''
     play('balik')
     draw()
@@ -506,14 +519,14 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     occasion = o
     // What was stuck in for this day stays, also while it is in the wash.
     const fine = (i: Item) => suits(pasted(day) ? { ...i, washing: false } : i, o)
-    const wrong = KINDS.some(k => room.outfit[k] && !locked(k) && !fine(room.outfit[k]))
+    const wrong = Object.values(room.outfit).some(i => !locks.has(i.id) && !fine(i))
     if (!done && (wrong || !isComplete(room.outfit))) mixUp()
     draw()
     purpose.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
-  function take(k: Kind) {
-    delete room.outfit[k]
+  function take(i: Item) {
+    delete room.outfit[slotWith(room.outfit, i.id)!]
     chosen = ''
     play('balik')
     draw()
@@ -522,7 +535,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   function open(d: number) {
     day = d
     done = asked = false
-    locks = {}
+    locks = new Set()
     chosen = group = ''
     occasion = occasionFor(purposeOf(d), room.items)
     room.outfit = outfitOf(d)
@@ -542,7 +555,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   function overview(byHand = true) {
     done = true
     asked = byHand
-    locks = {}
+    locks = new Set()
     chosen = group = ''
     room.outfit = {}
     draw()
@@ -639,18 +652,18 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     const on = room.week.flatMap((ids, d) => (d !== day && ids.includes(i.id) ? [DAYS[d]!] : []))
     const size = el('div', { id: 'ukuran', aria: { role: 'group', label: t(`Ukuran ${nameOf(i)}`, `Fit of ${nameOf(i)}`) } }, ...FITS.map(([fit, word]) =>
       el('button', { type: 'button', id: `ukuran-${fit}`, aria: { pressed: String(i.fit === fit) }, onclick: () => { if (i.fit !== fit) room.update(i, { fit }).catch(e => { problem(e); draw() }) } }, word)))
-    const fixed = locked(i.type)
+    const fixed = locks.has(i.id)
     return [
       el('h2', { className: 'pena' }, t(`ganti ${nameOf(i).toLowerCase()}?`, `swap the ${nameOf(i).toLowerCase()}?`)),
       el('div', { className: 'urus' },
         el('button', { type: 'button', id: 'kunci', aria: { pressed: String(fixed) }, onclick: () => {
-          if (fixed) delete locks[i.type]
-          else locks[i.type] = i.id
+          if (fixed) locks.delete(i.id)
+          else locks.add(i.id)
           if (!fixed && !explained) say(t(`${nameOf(i)} dikunci. Acak hanya mengganti yang lain.`, `The ${nameOf(i).toLowerCase()} stays. Shuffle only changes the rest.`))
           explained ||= !fixed
           draw()
         } }, icon(fixed ? 'lock' : 'unlock'), fixed ? t('Buka kunci', 'Let go') : t('Kunci', 'Keep')),
-        optional(i.type) && el('button', { type: 'button', id: 'lepas', onclick: () => take(i.type) }, t('Lepas', 'Take off')),
+        optional(i.type) && el('button', { type: 'button', id: 'lepas', onclick: () => take(i) }, t('Lepas', 'Take off')),
         !i.washing && el('button', { type: 'button', id: 'cuci', onclick: () => { room.wash([i.id], true).then(() => say(t(`${nameOf(i)} masuk cucian. Kalau sudah bersih, tekan Cucian.`, `${nameOf(i)} is in the wash. When it is clean, press Laundry.`)), problem) } }, t('Cuci', 'Wash')),
         size, on.length > 0 && el('small', {}, t(`Dipakai ${on.join(', ')}`, `Also on ${on.join(', ')}`))),
     ]
@@ -736,7 +749,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
   function draw() {
     const { items, outfit } = room
-    for (const k of KINDS) if (!locked(k)) delete locks[k] // a lock ends when its piece leaves
+    for (const id of locks) if (!slotWith(outfit, id)) locks.delete(id) // a lock ends when its piece leaves
     const none = !items.length, focus = document.activeElement?.id
 
     weekLabel.textContent = weekName(week0)
@@ -784,7 +797,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     pieces.replaceChildren(el('span', { className: 'panjang' }, t('isi lemari', 'my wardrobe')), el('span', { className: 'pendek' }, t('koleksi', 'wardrobe')), el('small', {}, n!))
     closet.ariaLabel = `${t('Isi lemari', 'My wardrobe')}, ${n} ${word}`
     closet.hidden = none
-    mix.textContent = KINDS.some(locked) ? t('Acak sisanya', 'Shuffle the rest') : t('Acak', 'Shuffle')
+    mix.textContent = SLOTS.some(locked) ? t('Acak sisanya', 'Shuffle the rest') : t('Acak', 'Shuffle')
     fit.disabled = !Object.keys(outfit).length
     // The heading and the circled date say which day.
     const to = ahead(), here = monday(today())
@@ -827,7 +840,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     }
     drawChoices()
     drawWeek()
-    const page = JSON.stringify([week0, done || day, done ? DAYS.map((_, d) => [Object.values(outfitOf(d)), isRest(d), pasted(d), missing(d)]) : [Object.values(outfit), resting(), chosen, KINDS.filter(locked)]])
+    const page = JSON.stringify([week0, done || day, done ? DAYS.map((_, d) => [Object.values(outfitOf(d)), isRest(d), pasted(d), missing(d)]) : [Object.values(outfit), resting(), chosen, SLOTS.filter(locked)]])
     const fresh = page !== laid || !spread.firstElementChild
     laid = page
     if (done) {
@@ -848,7 +861,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
         chosen, locked,
         pick(k) {
           chosen = chosen === k ? '' : k
-          group = chosen ? GROUPS.find(g => g.kinds.includes(k))!.name : ''
+          group = chosen ? GROUPS.find(g => g.kinds.includes(kindOf(k)))!.name : ''
           draw()
           if (chosen) tray.scrollIntoView({ block: 'nearest' }) // on a phone it may be below the screen
         },
@@ -866,7 +879,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       ;[...dabs.children].forEach((e, n) => land(e, 60 * n))
     }
     if (focus) {
-      const same = document.getElementById(focus) ?? document.getElementById(`pakai-${items.find(i => `baju-${i.id}` === focus)?.type}`)
+      const same = document.getElementById(focus) ?? document.getElementById(`pakai-${slotWith(outfit, Number(focus.replace('baju-', '')))}`)
         ?? document.getElementById(`jenis-${group}`) // the button went together with its sticker
       same?.focus({ preventScroll: true })
     }
