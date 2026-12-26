@@ -12,6 +12,7 @@ import { openOccasions, openUsual } from './occasions'
 import { collage, picture, sticker } from './page'
 import { ACCESSORIES, DAYS, fill, heading, isComplete, KINDS, label, occasionFor, occasionsOf, putOn, REST, shuffle, suits, toOutfit, useCount, type Outfit, type Pins } from './rules'
 import { play, setSound, soundOn } from './sound'
+import { themes } from './theme'
 import { openTryOn } from './tryon'
 import { coatChance, forecast, openPlace } from './weather'
 
@@ -111,7 +112,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   let favourites: Favourite[] = [], skyAt = 0, skyAsks = 0
   /** Only for a book without clothes: the calendar button is not there then. */
   const diaryLink = el('button', { type: 'button', onclick: () => { menu.hidePopover(); openDiary(room, today()) } }, t('Kalender', 'Calendar'))
-  const menu = el('div', { id: 'menu', popover: 'auto' }, el('p', {}, session.user?.email ?? ''),
+  const menu = el('div', { id: 'menu', popover: 'auto' }, el('p', {}, session.user?.email ?? ''), themes(),
     el('button', { type: 'button', lang: lang === 'en' ? 'id' : 'en', onclick: () => setLang(lang === 'en' ? 'id' : 'en') }, t('English', 'Bahasa Indonesia')), hear,
     diaryLink, el('button', { type: 'button', onclick: () => { menu.hidePopover(); openLaundry(room) } }, t('Cucian', 'Laundry')),
     el('button', { type: 'button', onclick: () => { menu.hidePopover(); openPlace(room) } }, t('Kota untuk cuaca', 'City for the weather')),
