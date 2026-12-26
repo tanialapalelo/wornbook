@@ -107,12 +107,14 @@ func (d Deps) forget(w http.ResponseWriter, _ *http.Request) {
 }
 
 // session says who is logged in, or {"user": null}, always with 200: the page
-// asks on every load, and a 401 there would show up as a console error.
+// asks on every load, and a 401 there would show up as a console error. "ended"
+// tells a browser that was logged in to drop the photos it kept.
 func (d Deps) session(w http.ResponseWriter, r *http.Request) {
 	user, err := d.user(r)
 	switch {
 	case errors.Is(err, auth.ErrNoSession):
-		writeJSON(w, http.StatusOK, map[string]any{"user": nil, "count": d.CountID})
+		_, err := r.Cookie(sessionCookie)
+		writeJSON(w, http.StatusOK, map[string]any{"user": nil, "count": d.CountID, "ended": err == nil})
 	case err != nil:
 		d.fail(w, r, err)
 	default:

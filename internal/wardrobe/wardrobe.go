@@ -615,6 +615,10 @@ func (s *Service) SetBody(ctx context.Context, user int64, photo []byte) error {
 		return err
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// First, as everywhere: the try-ons go with the photo, and Delete takes them after this.
+		if err := lock(ctx, tx, user); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM body_photos WHERE user_id = $1`, user); err != nil {
 			return err
 		}
@@ -625,8 +629,13 @@ func (s *Service) SetBody(ctx context.Context, user int64, photo []byte) error {
 
 // DeleteBody removes the photo and every picture made from it.
 func (s *Service) DeleteBody(ctx context.Context, user int64) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM body_photos WHERE user_id = $1`, user)
-	return err
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, user); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM body_photos WHERE user_id = $1`, user)
+		return err
+	})
 }
 
 // Body returns the photo and its id, which changes when it is replaced.
@@ -694,12 +703,11 @@ func (s *Service) SaveTryOn(ctx context.Context, user, body int64, pieces []Piec
 	}
 	var id int64
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT 1 FROM body_photos WHERE user_id = $1 AND id = $2 FOR SHARE`, user, body).Scan(&n); err != nil {
+		if err := lock(ctx, tx, user); err != nil {
 			return err
 		}
-		// After the body photo, the order in which SetBody takes them too.
-		if err := lock(ctx, tx, user); err != nil {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT 1 FROM body_photos WHERE user_id = $1 AND id = $2`, user, body).Scan(&n); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM items JOIN unnest($2::bigint[], $3::int[]) AS p (id, photo) USING (id, photo)

@@ -54,6 +54,8 @@ export interface Session {
   features?: { tag: boolean; tryon: boolean }
   /** The website in Umami, when visits are counted. */
   count?: string
+  /** This browser was logged in, but that login is over. */
+  ended?: boolean
 }
 
 export class ApiError extends Error {

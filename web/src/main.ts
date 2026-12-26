@@ -70,4 +70,4 @@ function welcome(isNew = false) {
 
 // The login may have been ended from another device, so no photos stay behind.
 whenExpired(() => { forget(); enter({ user: null }) })
-api.session().then(s => { startCounting(s.count); enter(s) }, e => { welcome(); problem(e) })
+api.session().then(s => { startCounting(s.count); if (s.ended) forget(); enter(s) }, e => { welcome(); problem(e) })
