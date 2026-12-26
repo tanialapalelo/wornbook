@@ -28,5 +28,9 @@ const SAMPLES: Record<string, string> = {
   'Sweater hijau': 'Green sweater', 'Blazer biru tua': 'Navy blazer', 'Jaket denim': 'Denim jacket', 'Blazer krem': 'Cream blazer', 'Jeans biru': 'Blue jeans',
   'Kulot hitam': 'Black culottes', 'Celana cokelat muda': 'Light brown trousers', 'Rok polkadot': 'Polka dot skirt', 'Rok plisket': 'Pleated skirt',
   'Terusan kotak': 'Checked dress', 'Sepatu hak hitam': 'Black heels', 'Sepatu flat hitam': 'Black flats', 'Sneakers merah muda': 'Pink sneakers',
+  'Kemeja garis abu': 'Grey striped shirt', 'Kemeja kotak putih': 'White checked shirt', 'Kemeja biru muda': 'Light blue shirt', 'Kemeja kotak merah': 'Red checked shirt', 'Kaus toska': 'Teal tee',
+  'Polo hijau': 'Green polo', 'Sweater biru': 'Blue sweater', 'Jas abu tua': 'Dark grey blazer', 'Jas hitam': 'Black blazer', 'Jaket cokelat': 'Brown jacket',
+  'Celana hitam': 'Black trousers', 'Celana abu': 'Grey trousers', 'Jeans abu': 'Grey jeans', 'Celana pendek kotak': 'Checked shorts', 'Sepatu slip on biru tua': 'Navy slip-ons',
+  'Sneakers hitam': 'Black sneakers', 'Sandal cokelat': 'Brown sandals',
 }
 export const nameOf = (i: { name: string; sample?: boolean }) => (lang === 'en' && i.sample && SAMPLES[i.name]) || i.name

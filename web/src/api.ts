@@ -105,7 +105,7 @@ export const api = {
   update: (id: number, details: Details) => run('PUT', `/items/${id}`, details),
   setOccasion: (name: Occasion, items: number[]) => run('PUT', '/occasions', { name, items }),
   remove: (id: number) => run('DELETE', `/items/${id}`),
-  addSamples: () => run('POST', '/samples'),
+  addSamples: (forMen: boolean) => run('POST', forMen ? '/samples?set=pria' : '/samples'),
   removeSamples: () => run('DELETE', '/samples'),
   tag: async (picture: Blob) => (await send('POST', '/tag', picture, picture.type)).json() as Promise<Partial<Details>>,
 

@@ -717,7 +717,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     const top = items.slice(-3).map(i => i.id).join()
     if (pile.dataset.top !== top) { pile.dataset.top = top; pile.replaceChildren(...items.slice(-3).map(sticker)) }
     const [n, word] = many(items.length, 'baju', 'piece').split(' ')
-    pieces.replaceChildren(n!, el('span', { className: 'panjang' }, ` ${word}`))
+    pieces.replaceChildren(el('span', { className: 'panjang' }, `${t('Semua baju', 'All clothes')} (${n})`), el('span', { className: 'pendek' }, t('Semua', 'Clothes')))
     closet.ariaLabel = `${t('Semua baju', 'All clothes')}, ${n} ${word}`
     closet.hidden = none
     mix.textContent = KINDS.some(locked) ? t('Acak sisanya', 'Shuffle the rest') : t('Acak', 'Shuffle')
@@ -743,12 +743,17 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     month.textContent = none ? '' : `${done ? '' : `${dateOf(date(day))} `}${monthName(date(done ? 0 : day).slice(0, 7))}`
 
     if (none) {
-      const demo = el('button', { type: 'button' }, t('Pakai 18 baju contoh', 'Use 18 example clothes'))
-      demo.onclick = () => void busy(demo, t('Menempel baju…', 'Sticking clothes in…'), async () => { await api.addSamples(); await room.reload() })
+      const demo = (forMen: boolean, text: string) => {
+        const b = el('button', { type: 'button' }, text)
+        b.onclick = () => void busy(b, t('Menempel baju…', 'Sticking clothes in…'), async () => { await api.addSamples(forMen); await room.reload() })
+        return b
+      }
       title.textContent = t('Bukunya masih kosong', 'The book is still empty')
       spread.replaceChildren(el('div', { className: 'mulai' },
         el('p', {}, t('Foto baju Anda satu per satu, digantung atau dibentangkan di kasur. Latarnya dihapus otomatis, lalu bajunya jadi stiker di buku ini.', 'Photograph your clothes one by one, hung up or laid out on the bed. The background is removed and each piece becomes a sticker in this book.')),
-        el('div', { className: 'aksi' }, el('button', { type: 'button', className: 'utama', onclick: () => add.click() }, t('Tambah baju', 'Add clothes')), demo)))
+        el('div', { className: 'aksi' }, el('button', { type: 'button', className: 'utama', onclick: () => add.click() }, t('Tambah baju', 'Add clothes'))),
+        el('p', {}, t('Atau coba dulu dengan 18 baju contoh:', 'Or try it first with 18 example clothes:')),
+        el('div', { className: 'aksi' }, demo(false, t('Baju wanita', 'Women’s clothes')), demo(true, t('Baju pria', 'Men’s clothes')))))
       return
     }
     drawChoices()

@@ -359,6 +359,19 @@ func TestItems(t *testing.T) {
 	}
 }
 
+func TestSamplesForMen(t *testing.T) {
+	c := setup(t, nil)("m@example.com")
+	c.want(204, "POST", "/api/samples?set=pria", "")
+	c.want(204, "POST", "/api/samples", "") // one set at a time
+	got := c.want(200, "GET", "/api/items", "")
+	if n := strings.Count(got, `"sample":true`); n != 18 {
+		t.Errorf("%d samples", n)
+	}
+	if strings.Contains(got, `"type":"terusan"`) || !strings.Contains(got, "Jas abu tua") {
+		t.Errorf("not the clothes for men: %s", got)
+	}
+}
+
 func TestSamples(t *testing.T) {
 	c := setup(t, nil)("a@example.com")
 	own := c.add("Milik sendiri", "atasan")

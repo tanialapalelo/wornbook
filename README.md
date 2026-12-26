@@ -37,7 +37,8 @@ docker compose up -d --build --wait
 ```
 
 Open http://localhost:8092 and make an account with the code
-`lemari-di-laptop`. "Use 18 example clothes" fills the wardrobe with samples.
+`lemari-di-laptop`. "Women's clothes" or "Men's clothes" fills
+the wardrobe with 18 examples.
 
 To try the optional features, set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in
 the shell before that command.
