@@ -1,4 +1,4 @@
-# Deploying Lemari
+# Deploying Wornbook
 
 One container plus Postgres, behind a reverse proxy that terminates HTTPS.
 HTTPS is required: the session cookie is `Secure`, so signing in over plain
@@ -40,7 +40,7 @@ forecast stays away and the rest works.
 4. Point the reverse proxy at `127.0.0.1:8092`. With Caddy, for example:
 
    ```
-   lemari.example.com {
+   wornbook.example.com {
        reverse_proxy 127.0.0.1:8092
    }
    ```
@@ -70,7 +70,7 @@ again.
 Everything, pictures included, is in Postgres:
 
 ```sh
-docker compose -f docker-compose.prod.yml exec -T db pg_dump -U lemari -Fc lemari > lemari.dump
+docker compose -f docker-compose.prod.yml exec -T db pg_dump -U wornbook -Fc wornbook > wornbook.dump
 ```
 
 The file contains private photos: keep it somewhere only you can read.

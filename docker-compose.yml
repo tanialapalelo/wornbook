@@ -3,7 +3,8 @@
 #   docker compose up -d --build --wait
 #
 # Ports bind to 127.0.0.1 only and the values below are throwaways for this
-# machine. docs/deploy.md has the production settings.
+# machine. docs/deploy.md has the production settings. The names still say
+# "lemari", the first name of the app: changing them would start an empty database.
 name: lemari
 
 services:

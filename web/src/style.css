@@ -571,12 +571,17 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
   .kaki{flex-direction:column;align-items:stretch;gap:0}
   .kaki .aksi>.utama{flex:1}
 }
+@media(max-width:430px){
+  .kepala{gap:10px}
+  .kepala .merek{font-size:22px;padding-inline:9px}
+  .depan .merek{font-size:26px;padding-inline:13px}
+}
 @media(max-width:350px){
   .pekan .panah{width:34px}
   .riwayat+.riwayat{margin-left:14px}
   .pekan{font-size:15px}
-  .kepala{gap:10px}
-  .merek{font-size:23px;padding-inline:11px}
+  .kepala .merek{font-size:19px;padding-inline:8px}
+  .depan .merek{font-size:20px;padding-inline:9px}
   .kepala .pena{font-size:22px}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}

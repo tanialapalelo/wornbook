@@ -55,7 +55,7 @@ function welcome(isNew = false) {
     : [picture(skirt, 'rok'), picture(blouse, 'blus'), picture(shoes, 'sepatu')]))
   dress()
   app.replaceChildren(el('div', { className: 'buku depan' },
-    el('div', { className: 'halaman kiri' }, el('b', { className: 'merek' }, 'lemari'), el('h1', { className: 'judul' }, t('Besok pakai baju apa?', 'What to wear tomorrow?')),
+    el('div', { className: 'halaman kiri' }, el('b', { className: 'merek' }, 'wornbook'), el('h1', { className: 'judul' }, t('Besok pakai baju apa?', 'What to wear tomorrow?')),
       el('div', { className: 'bidang' }, outfit)),
     form))
   email.focus()

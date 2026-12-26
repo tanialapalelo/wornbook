@@ -1,17 +1,17 @@
 # Production stack. docs/deploy.md explains every setting.
-name: lemari
+name: wornbook
 
 services:
   db:
     image: postgres:17.9-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: lemari
+      POSTGRES_USER: wornbook
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
-      POSTGRES_DB: lemari
+      POSTGRES_DB: wornbook
     volumes: [db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lemari -d lemari"]
+      test: ["CMD-SHELL", "pg_isready -U wornbook -d wornbook"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -20,7 +20,7 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://lemari:${DB_PASSWORD}@db:5432/lemari?sslmode=disable
+      DATABASE_URL: postgres://wornbook:${DB_PASSWORD}@db:5432/wornbook?sslmode=disable
       TRUST_PROXY: "true"
       SIGNUP_CODE: ${SIGNUP_CODE:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
