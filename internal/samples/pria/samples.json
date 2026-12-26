@@ -1,0 +1,210 @@
+[
+ {
+  "file": "01.png",
+  "name": "Kemeja garis abu",
+  "type": "atasan",
+  "color": "abu, putih",
+  "occasions": [
+   "kantor",
+   "kondangan"
+  ],
+  "fit": "muat",
+  "source": "395c39f5-dd23-4fb2-9e3a-78726081d909"
+ },
+ {
+  "file": "02.png",
+  "name": "Kemeja kotak putih",
+  "type": "atasan",
+  "color": "putih, abu tua",
+  "occasions": [
+   "kantor",
+   "kondangan"
+  ],
+  "fit": "muat",
+  "source": "b9549600-56ad-47ac-adcb-82ca5881dcae"
+ },
+ {
+  "file": "03.png",
+  "name": "Kemeja biru muda",
+  "type": "atasan",
+  "color": "biru muda",
+  "occasions": [
+   "kantor",
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "571a255d-b48b-4e84-aaff-85effa53e52e"
+ },
+ {
+  "file": "04.png",
+  "name": "Kemeja kotak merah",
+  "type": "atasan",
+  "color": "merah, biru tua",
+  "occasions": [
+   "kantor",
+   "santai"
+  ],
+  "fit": "longgar",
+  "source": "4cfe336a-6f8c-4f87-a88d-ae4e3897215f"
+ },
+ {
+  "file": "05.png",
+  "name": "Kaus toska",
+  "type": "atasan",
+  "color": "toska",
+  "occasions": [
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "fd3361c0-a56f-46db-9012-6ee55840447b"
+ },
+ {
+  "file": "06.png",
+  "name": "Polo hijau",
+  "type": "atasan",
+  "color": "hijau",
+  "occasions": [
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "bd78442b-6aa4-469f-91e3-f787c09cf814"
+ },
+ {
+  "file": "07.png",
+  "name": "Sweater biru",
+  "type": "atasan",
+  "color": "biru",
+  "occasions": [
+   "kantor",
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "82fb6d56-3878-40db-a274-2b4ed916a115"
+ },
+ {
+  "file": "08.png",
+  "name": "Jas abu tua",
+  "type": "luaran",
+  "color": "abu tua",
+  "occasions": [
+   "kantor",
+   "kondangan"
+  ],
+  "fit": "muat",
+  "source": "b5d1e4db-4455-412d-903b-108fb83723a8"
+ },
+ {
+  "file": "09.png",
+  "name": "Jas hitam",
+  "type": "luaran",
+  "color": "hitam",
+  "occasions": [
+   "kantor",
+   "kondangan"
+  ],
+  "fit": "muat",
+  "source": "433921ce-9b2d-4bf9-9123-205a79d46dd6"
+ },
+ {
+  "file": "10.png",
+  "name": "Jaket cokelat",
+  "type": "luaran",
+  "color": "cokelat",
+  "occasions": [
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "1745b197-af72-4d7c-ad73-9967ddad5d21"
+ },
+ {
+  "file": "11.png",
+  "name": "Jeans biru",
+  "type": "bawahan",
+  "color": "biru",
+  "occasions": [
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "129287b2-e3ab-45f8-b0aa-cd0fa1e6864c"
+ },
+ {
+  "file": "12.png",
+  "name": "Celana hitam",
+  "type": "bawahan",
+  "color": "hitam",
+  "occasions": [
+   "kantor",
+   "kondangan"
+  ],
+  "fit": "muat",
+  "source": "889779d4-3902-45f7-9187-8001a6cf2cfc"
+ },
+ {
+  "file": "13.png",
+  "name": "Celana abu",
+  "type": "bawahan",
+  "color": "abu",
+  "occasions": [
+   "kantor",
+   "kondangan"
+  ],
+  "fit": "muat",
+  "source": "e360d7df-90fc-4de0-bc17-e8924cbe7222"
+ },
+ {
+  "file": "14.png",
+  "name": "Jeans abu",
+  "type": "bawahan",
+  "color": "abu",
+  "occasions": [
+   "santai"
+  ],
+  "fit": "sempit",
+  "source": "58e81b94-b56b-4cab-85aa-c5990a81c249"
+ },
+ {
+  "file": "15.png",
+  "name": "Celana pendek kotak",
+  "type": "bawahan",
+  "color": "putih, hitam",
+  "occasions": [
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "47ea331b-d59b-4043-9b35-6ede8ba7c194"
+ },
+ {
+  "file": "16.png",
+  "name": "Sepatu slip on biru tua",
+  "type": "sepatu",
+  "color": "biru tua",
+  "occasions": [
+   "kantor",
+   "kondangan"
+  ],
+  "fit": "muat",
+  "source": "578688ef-feb7-4890-a256-950e01d6d45e"
+ },
+ {
+  "file": "17.png",
+  "name": "Sneakers hitam",
+  "type": "sepatu",
+  "color": "hitam",
+  "occasions": [
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "75b7e88f-093d-453a-9238-a91e18ef80f5"
+ },
+ {
+  "file": "18.png",
+  "name": "Sandal cokelat",
+  "type": "sepatu",
+  "color": "cokelat",
+  "occasions": [
+   "santai"
+  ],
+  "fit": "muat",
+  "source": "2174d585-e8cf-43ce-bb61-de1567c74fd5"
+ }
+]

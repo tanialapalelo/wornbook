@@ -106,7 +106,7 @@ func (d Deps) itemImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) addSamples(w http.ResponseWriter, r *http.Request) {
-	d.done(w, r, d.Wardrobe.AddSamples(r.Context(), userID(r)))
+	d.done(w, r, d.Wardrobe.AddSamples(r.Context(), userID(r), r.URL.Query().Get("set") == "pria"))
 }
 
 func (d Deps) removeSamples(w http.ResponseWriter, r *http.Request) {

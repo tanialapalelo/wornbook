@@ -199,9 +199,14 @@ type sample struct {
 	w, h int
 }
 
-// sampleSet prepares the example clothes once, for every user after that.
-var sampleSet = sync.OnceValues(func() ([]sample, error) {
-	all, err := samples.All()
+// The example clothes are prepared once, for every user after that.
+var (
+	women = sync.OnceValues(func() ([]sample, error) { return prepare(samples.Women) })
+	men   = sync.OnceValues(func() ([]sample, error) { return prepare(samples.Men) })
+)
+
+func prepare(set string) ([]sample, error) {
+	all, err := samples.All(set)
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +219,15 @@ var sampleSet = sync.OnceValues(func() ([]sample, error) {
 		out[i] = sample{Details{Name: p.Name, Type: p.Type, Color: p.Color, Occasions: p.Occasions, Fit: p.Fit}, png, w, h}
 	}
 	return out, nil
-})
+}
 
-// AddSamples fills the wardrobe with the example clothes, once.
-func (s *Service) AddSamples(ctx context.Context, user int64) error {
-	all, err := sampleSet()
+// AddSamples fills the wardrobe with one set of example clothes, once.
+func (s *Service) AddSamples(ctx context.Context, user int64, forMen bool) error {
+	set := women
+	if forMen {
+		set = men
+	}
+	all, err := set()
 	if err != nil {
 		return err
 	}
