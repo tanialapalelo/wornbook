@@ -98,6 +98,7 @@ small{font-size:14px;color:var(--teks2)}
 .kepala .panah{flex:none;margin:0 -10px 0 -6px}
 .panah .ikon path[d$="h.01"]{stroke-width:3}
 #menu{inset:auto;position:absolute;margin:0;right:calc(50% + 28px);top:78px;width:230px;padding:12px 16px 8px;border:0;border-radius:4px;background:var(--kertas);color:var(--teks);box-shadow:0 1px 3px rgb(var(--gelap)/.4),0 8px 24px rgb(var(--gelap)/.22)}
+#menu{max-height:calc(100dvh - 90px);overflow-y:auto}
 #menu p{font-size:14px;overflow-wrap:anywhere;padding-bottom:8px;border-bottom:1px solid var(--garis)}
 .tema button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0}
 .tema [aria-pressed=true] span{background:var(--garis-pena) 0 100%/100% 7px no-repeat;padding-bottom:4px;margin-bottom:-4px}
@@ -169,7 +170,7 @@ nav b{font-size:18px;color:var(--teks);line-height:1.2}
 nav [aria-current=true]>span:first-child{background:var(--lingkar-pena) 0 0/100% 100% no-repeat}
 .susunan{position:relative;display:block;aspect-ratio:1/1.7}
 .susunan img{position:absolute;max-width:none}
-nav .pena{font-size:20px;line-height:1;max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:.2em .26em .45em .36em;margin-bottom:-.25em}
+nav .pena{font-size:min(20px,1.95vw);line-height:1;max-width:calc(100% + 10px);overflow:hidden;text-overflow:ellipsis;padding:.2em .26em .45em .36em;margin:0 -5px -.25em}
 .libur{color:var(--teks2)}
 nav .susunan{flex:1;min-height:0;max-width:100%;align-self:center}
 
@@ -374,6 +375,10 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
 .biasa .baris small{display:block;color:var(--teks2)}
 .biasa select{min-height:48px;flex:1;min-width:0;max-width:220px;font-weight:500;padding:0 4px;color:var(--tinta);text-overflow:ellipsis}
 .biasa .sandi{max-width:400px}
+.biasa.privasi{gap:28px}
+.privasi section{display:grid;gap:12px;width:min(100%,62ch)}
+.privasi h2{padding:0;border:0}
+.privasi a{color:var(--tinta);display:inline-block;padding:10px 0}
 .sandi label{width:100%}
 .sandi .lihat{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:400}
 .baru{display:flex;gap:8px;align-items:end;max-width:480px}
@@ -402,6 +407,9 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
 .sudut [aria-pressed=true] .sampul{outline:2px solid var(--teks);outline-offset:3px}
 .masuk h2{font-size:40px}
 .masuk .utama{margin-top:8px}
+.masuk .pengantar{overflow-wrap:anywhere}
+.masuk h2:focus{outline:none}
+.lain{display:flex;flex-wrap:wrap;gap:0 24px}
 .depan .merek{font-size:34px;padding:18px 20px 9px}
 .depan .judul{margin-top:28px}
 .depan .tempelan img{position:absolute}
@@ -557,7 +565,7 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
   nav button{padding:4px 3px 6px}
   nav button>span:first-child{gap:2px;padding:4px 7px;font-size:12px}
   nav b{font-size:15px}
-  nav .pena{font-size:16px}
+  nav .pena{font-size:13px}
   .tanya{margin-top:4px}
   .pena{font-size:25px}
   .baki{flex:none;overflow:auto hidden;grid-template:88px/none;grid-auto-flow:column;grid-auto-columns:84px;scrollbar-width:none}

@@ -37,7 +37,7 @@ func (d Deps) listItems(w http.ResponseWriter, r *http.Request) {
 
 // addItem takes multipart/form-data: "details" (JSON), then "image".
 func (d Deps) addItem(w http.ResponseWriter, r *http.Request) {
-	done, err := d.uploads.take(r.Context(), userID(r))
+	done, err := d.picture(r)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -106,7 +106,7 @@ func (d Deps) itemImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) replaceImage(w http.ResponseWriter, r *http.Request) {
-	done, err := d.uploads.take(r.Context(), userID(r))
+	done, err := d.picture(r)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -125,11 +125,27 @@ func (d Deps) replaceImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) addSamples(w http.ResponseWriter, r *http.Request) {
-	d.done(w, r, d.Wardrobe.AddSamples(r.Context(), userID(r), r.URL.Query().Get("set") == "pria"))
+	d.changeSamples(w, r, func(ctx context.Context, user int64) error {
+		return d.Wardrobe.AddSamples(ctx, user, r.URL.Query().Get("set") == "pria")
+	})
 }
 
 func (d Deps) removeSamples(w http.ResponseWriter, r *http.Request) {
-	d.done(w, r, d.Wardrobe.RemoveSamples(r.Context(), userID(r)))
+	d.changeSamples(w, r, d.Wardrobe.RemoveSamples)
+}
+
+func (d Deps) changeSamples(w http.ResponseWriter, r *http.Request, change func(context.Context, int64) error) {
+	if !d.samples.allow(userID(r)) {
+		d.fail(w, r, errOften)
+		return
+	}
+	done, err := d.uploads.take(r.Context(), userID(r))
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	defer done()
+	d.done(w, r, change(r.Context(), userID(r)))
 }
 
 func (d Deps) outfits(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +206,7 @@ func (d Deps) setUsual(w http.ResponseWriter, r *http.Request) {
 
 // tag asks Claude what is on a photo. The photo is not stored.
 func (d Deps) tag(w http.ResponseWriter, r *http.Request) {
-	if d.Tagger == nil {
+	if d.Tagger == nil || !d.mayUseAI(userOf(r)) {
 		writeError(w, http.StatusServiceUnavailable, "off", "Pengenalan otomatis belum dinyalakan.")
 		return
 	}
@@ -236,7 +252,7 @@ func (d Deps) body(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) setBody(w http.ResponseWriter, r *http.Request) {
-	done, err := d.uploads.take(r.Context(), userID(r))
+	done, err := d.picture(r)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -254,7 +270,7 @@ func (d Deps) deleteBody(w http.ResponseWriter, r *http.Request) {
 // tryOn draws an outfit on the user's photo. An outfit that was drawn before
 // is answered from the database and costs nothing.
 func (d Deps) tryOn(w http.ResponseWriter, r *http.Request) {
-	if d.Fitter == nil {
+	if d.Fitter == nil || !d.mayUseAI(userOf(r)) {
 		writeError(w, http.StatusServiceUnavailable, "off", "Fitur ini belum dinyalakan.")
 		return
 	}
@@ -308,7 +324,11 @@ func (d Deps) tryOn(w http.ResponseWriter, r *http.Request) {
 		garments[i] = ai.Garment{Kind: p.Type, JPEG: photo}
 		pieces[i].Picture = nil // not needed while the picture is made
 	}
-	done() // a slow answer must not hold up the next upload
+	done()                                                 // a slow answer must not hold up the next upload
+	if err := d.Wardrobe.HasSpace(ctx, user); err != nil { // before it is paid for
+		d.fail(w, r, err)
+		return
+	}
 	if err := d.Wardrobe.Spend(ctx, user, "tryon", d.TryOnLimit); err != nil {
 		d.fail(w, r, err)
 		return

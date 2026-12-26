@@ -52,18 +52,26 @@ type Deps struct {
 	// TrustProxy reads the client address from X-Forwarded-For. Set it only
 	// when a proxy is the sole way in.
 	TrustProxy bool
+	// Trusted has the emails that may use Tagger and Fitter, which cost money;
+	// "*" is everyone.
+	Trusted map[string]bool
+	// Contact is the email shown on the privacy page.
+	Contact string
 	// CountID is given to the page, which counts visits under it; empty is off.
 	CountID string
 
-	uploads *turns
-	asks    *asks
+	uploads  *turns
+	writes   *turns
+	asks     *asks
+	pictures *asks
+	samples  *asks
 }
 
 // New returns the root handler: /api/* for the API, everything else for the
 // embedded web app.
 func New(d Deps) http.Handler {
-	d.uploads = &turns{users: map[int64]*turn{}}
-	d.asks = &asks{}
+	d.uploads, d.writes = newTurns(1, 12), newTurns(4, 0)
+	d.asks, d.pictures, d.samples = &asks{most: maxAsks}, &asks{most: maxPictures}, &asks{most: maxSamples}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", d.health)
 	mux.HandleFunc("POST /api/auth/signup", d.signUp)
@@ -71,7 +79,12 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", d.logout)
 	mux.HandleFunc("POST /api/auth/forget", d.forget)
 	mux.HandleFunc("GET /api/auth/session", d.session)
+	mux.HandleFunc("GET /api/auth/puzzle", d.puzzle)
+	mux.HandleFunc("POST /api/auth/link", d.sendLink)
+	mux.HandleFunc("POST /api/auth/link/email", d.linkEmail)
+	mux.HandleFunc("POST /api/auth/password", d.useLink)
 	mux.HandleFunc("PUT /api/password", d.changePassword)
+	mux.HandleFunc("POST /api/account/delete", d.deleteAccount)
 	mux.HandleFunc("GET /api/items", d.listItems)
 	mux.HandleFunc("POST /api/items", d.addItem)
 	mux.HandleFunc("PUT /api/items/{id}", d.updateItem)
@@ -169,6 +182,15 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found", "Tidak ditemukan.")
 	case errors.Is(err, wardrobe.ErrFull):
 		writeError(w, http.StatusConflict, "full", "Lemari sudah penuh. Hapus baju yang tidak dipakai dulu.")
+	case errors.Is(err, errBusy):
+		w.Header().Set("Retry-After", "30")
+		writeError(w, http.StatusServiceUnavailable, "busy", "Sedang ramai. Coba lagi sebentar lagi.")
+	case errors.Is(err, errOften):
+		w.Header().Set("Retry-After", "3600")
+		writeError(w, http.StatusTooManyRequests, "often", "Terlalu banyak permintaan. Coba lagi satu jam lagi.")
+	case errors.Is(err, wardrobe.ErrNoSpace):
+		d.Logger.Error("the space for pictures is used up", "setting", "STORAGE_TOTAL_MB")
+		writeError(w, http.StatusServiceUnavailable, "no_space", "Wornbook sedang kehabisan tempat untuk foto. Coba lagi nanti.")
 	case errors.Is(err, wardrobe.ErrChanged):
 		writeError(w, http.StatusConflict, "changed", "Catatan ini sudah diubah di perangkat lain.")
 	case errors.Is(err, wardrobe.ErrPlanned):
@@ -181,6 +203,18 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		}
 		writeError(w, http.StatusInternalServerError, "internal", "Ada yang salah di server. Coba lagi.")
 	}
+}
+
+// errOften means an account did something too often this hour.
+var errOften = errors.New("too often this hour")
+
+// picture waits for the user's turn to store one. Call the returned function to
+// end the turn.
+func (d Deps) picture(r *http.Request) (func(), error) {
+	if !d.pictures.allow(userID(r)) {
+		return nil, errOften
+	}
+	return d.uploads.take(r.Context(), userID(r))
 }
 
 const (

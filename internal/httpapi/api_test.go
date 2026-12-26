@@ -141,7 +141,7 @@ func setup(t *testing.T, change func(*Deps)) func(email string) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := Deps{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Auth: accounts, Wardrobe: wardrobe.New(db, time.Now), TagLimit: wardrobe.Limit{PerUser: 2, Total: 3}, TryOnLimit: wardrobe.Limit{PerUser: 2, Total: 3}}
+	d := Deps{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Auth: accounts, Wardrobe: wardrobe.New(db, time.Now, wardrobe.Space{PerUser: 1 << 30, Newcomer: 1 << 30, Total: 1 << 30}), Trusted: map[string]bool{"*": true}, TagLimit: wardrobe.Limit{PerUser: 2, Total: 3}, TryOnLimit: wardrobe.Limit{PerUser: 2, Total: 3}}
 	if change != nil {
 		change(&d)
 	}
@@ -355,7 +355,7 @@ func TestEveryRouteNeedsALogin(t *testing.T) {
 	for _, r := range []string{
 		"GET /api/items", "POST /api/items", "PUT /api/items/1", "DELETE /api/items/1", "GET /api/items/1/image", "PUT /api/items/1/image",
 		"POST /api/samples", "DELETE /api/samples", "POST /api/tag", "GET /api/outfits", "PUT /api/outfits/2026-12-25", "PUT /api/week", "PUT /api/days/2026-12-25",
-		"GET /api/body", "PUT /api/body", "DELETE /api/body", "POST /api/tryon", "GET /api/tryon/1/image", "PUT /api/password", "GET /api/anything",
+		"GET /api/body", "PUT /api/body", "DELETE /api/body", "POST /api/tryon", "GET /api/tryon/1/image", "PUT /api/password", "POST /api/account/delete", "GET /api/anything",
 	} {
 		method, path, _ := strings.Cut(r, " ")
 		c.want(401, method, path, "")

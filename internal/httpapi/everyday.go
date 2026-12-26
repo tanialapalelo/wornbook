@@ -87,7 +87,7 @@ func (d Deps) setDayPhoto(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	done, err := d.uploads.take(r.Context(), userID(r))
+	done, err := d.picture(r)
 	if err != nil {
 		d.fail(w, r, err)
 		return

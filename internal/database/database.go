@@ -10,7 +10,14 @@ import (
 
 // Open connects to Postgres and checks the connection works.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("read the database address: %w", err)
+	}
+	cfg.MaxConns = 20
+	// Whoever waits for a lock holds a connection the others need.
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "10s"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}

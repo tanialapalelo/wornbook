@@ -1,5 +1,6 @@
 import { count, routeOf } from './count'
 import { lang, t } from './lang'
+import { solve } from './puzzle'
 
 export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu' | 'tas' | 'kerudung' | 'perhiasan' | 'topi' | 'sabuk'
 /** Free text in lower case, such as "kantor" or "olahraga". */
@@ -50,8 +51,14 @@ export interface Item extends Details {
   photo: number
 }
 export interface Session {
-  user: { email: string } | null
+  user: { id: number; email: string } | null
   features?: { tag: boolean; tryon: boolean }
+  /** Who can make an account: anyone with an email, people with the code, or nobody. */
+  signup?: 'open' | 'code' | 'closed'
+  /** Whether the server can send email, for a forgotten password. */
+  mail?: boolean
+  /** Where questions about privacy go. */
+  contact?: string
   /** The website in Umami, when visits are counted. */
   count?: string
   /** This browser was logged in, but that login is over. */
@@ -64,6 +71,10 @@ export class ApiError extends Error {
   }
 }
 
+/** The account this page shows. The server refuses the request when another tab logged in to a different one. */
+let account = 0
+export const useAccount = (id = 0) => { account = id }
+
 /** Called when the session ended while the page was open. */
 let onExpired = () => {}
 export const whenExpired = (f: () => void) => { onExpired = f }
@@ -71,7 +82,7 @@ export const whenExpired = (f: () => void) => { onExpired = f }
 async function send(method: string, path: string, body?: BodyInit, type?: string, keepalive = false): Promise<Response> {
   let res: Response
   try {
-    res = await fetch('/api' + path, { method, body, keepalive, headers: { 'Accept-Language': lang, ...(type && { 'Content-Type': type }) } })
+    res = await fetch('/api' + path, { method, body, keepalive, headers: { 'Accept-Language': lang, ...(account && { 'X-Account': String(account) }), ...(type && { 'Content-Type': type }) } })
   } catch {
     throw new ApiError(0, t('Tidak tersambung ke server. Periksa internetnya.', 'No connection to the server. Check your internet.'))
   }
@@ -106,6 +117,14 @@ export const api = {
   session: () => json<Session>('GET', '/auth/session'),
   login: (email: string, password: string) => json<Session>('POST', '/auth/login', { email, password }),
   signUp: (email: string, password: string, code: string) => json<Session>('POST', '/auth/signup', { email, password, code }),
+  /** Emails a link to choose a password. The server never says whether the email has an account. */
+  sendLink: async (email: string) => {
+    const { puzzle, bits } = await json<{ puzzle: string; bits: number }>('GET', '/auth/puzzle')
+    await run('POST', '/auth/link', { email, puzzle, answer: await solve(puzzle, bits) })
+  },
+  linkEmail: async (token: string) => (await json<{ email: string }>('POST', '/auth/link/email', { token })).email,
+  useLink: (token: string, password: string) => json<Session>('POST', '/auth/password', { token, password }),
+  deleteAccount: (password: string) => run('POST', '/account/delete', { password }),
   logout: async () => {
     await run('POST', '/auth/logout')
     forget()
