@@ -295,7 +295,7 @@ func TestOutfitsByDate(t *testing.T) {
 	// Two bags and four pieces of jewellery fit in, but not the whole wardrobe.
 	var many []string
 	for n := range wardrobe.MaxOutfit + 1 {
-		many = append(many, strconv.FormatInt(int64(c.add(fmt.Sprintf("Cincin %d", n), "perhiasan")), 10))
+		many = append(many, strconv.FormatInt(c.add(fmt.Sprintf("Cincin %d", n), "perhiasan"), 10))
 	}
 	c.want(400, "PUT", "/api/outfits/2026-01-20", `{"items":[`+strings.Join(many, ",")+`]}`)
 	c.want(204, "PUT", "/api/outfits/2026-01-20", `{"items":[`+strings.Join(many[1:], ",")+`]}`)
