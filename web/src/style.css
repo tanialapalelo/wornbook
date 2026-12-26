@@ -85,6 +85,10 @@ small{font-size:14px;color:var(--teks2)}
   .tumpuk img+img{margin-left:-15px}
   .kepala .isi-lemari .pena{font-size:24px;gap:5px}
 }
+@media(max-width:1240px){
+  .kepala .panjang{display:none}
+  .kepala .pendek{display:inline}
+}
 @media(max-width:1000px){
   .tumpuk img:not(:last-child){display:none}
   .tumpuk img+img{margin-left:0}
