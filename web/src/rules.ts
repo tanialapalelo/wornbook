@@ -6,15 +6,28 @@ import type { Item, Kind, Occasion, Purpose } from './api'
 export const DAYS = lang === 'en' ? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
 /** The purpose of a day that needs no outfit. */
 export const REST: Purpose = '-'
-/** At most one of each in an outfit, and never needed. */
+/** Never needed in an outfit. */
 export const ACCESSORIES: Kind[] = ['tas', 'kerudung', 'perhiasan', 'topi', 'sabuk']
 export const KINDS: Kind[] = ['luaran', 'atasan', 'bawahan', 'terusan', 'sepatu', ...ACCESSORIES]
-export type Outfit = Partial<Record<Kind, Item>>
-export type Pins = Partial<Record<Kind, boolean>>
+/** A place in an outfit. Every kind has one; earrings go with a watch, and a tote with a clutch. */
+export type Slot = Kind | 'tas-2' | 'perhiasan-2' | 'perhiasan-3' | 'perhiasan-4'
+export const SLOTS: Slot[] = [...KINDS, 'tas-2', 'perhiasan-2', 'perhiasan-3', 'perhiasan-4']
+export const kindOf = (s: Slot) => s.split('-')[0] as Kind
+export const slotsOf = (k: Kind) => SLOTS.filter(s => kindOf(s) === k)
+export type Outfit = Partial<Record<Slot, Item>>
+export type Pins = Partial<Record<Slot, boolean>>
 
-/** Putting an item on: a dress replaces top and bottom, and the other way round. */
-export function putOn(outfit: Outfit, item: Item): Outfit {
-  const next = { ...outfit, [item.type]: item }
+export const slotWith = (o: Outfit, id: number) => SLOTS.find(s => o[s]?.id === id)
+/** Whether everything of this kind that can be worn at once is on. */
+export const isFull = (o: Outfit, k: Kind) => slotsOf(k).every(s => o[s])
+const free = (o: Outfit, k: Kind) => { const all = slotsOf(k); return all.find(s => !o[s]) ?? all.at(-1)! }
+
+/**
+ * Putting an item on, in the given place or else in a free one: a dress
+ * replaces top and bottom, and the other way round.
+ */
+export function putOn(outfit: Outfit, item: Item, at?: Slot): Outfit {
+  const next = { ...outfit, [at && kindOf(at) === item.type ? at : free(outfit, item.type)]: item }
   if (item.type === 'terusan') {
     delete next.atasan
     delete next.bawahan
@@ -69,11 +82,25 @@ export function useCount(week: number[][], exceptDay: number): Map<number, numbe
 }
 
 export function toOutfit(ids: number[], items: Item[]): Outfit {
-  let o: Outfit = {}
-  for (const i of items) if (ids.includes(i.id)) o = { ...o, [i.type]: i }
-  if (o.terusan) o = putOn(o, o.terusan) // a garment that became a dress after the outfit was saved
-  return o
+  const o: Outfit = {}
+  for (const i of items) if (ids.includes(i.id)) o[free(o, i.type)] = i
+  return settle(o)
 }
+
+/** The same outfit after the wardrobe changed: every piece keeps its place. */
+export function renew(outfit: Outfit, items: Item[]): Outfit {
+  const o: Outfit = {}, moved: Item[] = []
+  for (const s of SLOTS) {
+    const i = items.find(i => i.id === outfit[s]?.id)
+    if (i?.type === kindOf(s)) o[s] = i
+    else if (i) moved.push(i)
+  }
+  for (const i of moved) o[free(o, i.type)] = i
+  return settle(o)
+}
+
+/** A garment that became a dress after the outfit was saved leaves no trousers under it. */
+const settle = (o: Outfit) => (o.terusan ? putOn(o, o.terusan) : o)
 
 /**
  * A new outfit for the occasion. Pinned pieces stay. Clothes worn least this
@@ -83,7 +110,6 @@ export function toOutfit(ids: number[], items: Item[]): Outfit {
 export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasion | '', used: Map<number, number>, random = Math.random, coat = 0.5): Outfit {
   const pool = (k: Kind) => items.filter(i => i.type === k && suits(i, occasion))
   const pick = (k: Kind): Item | undefined => {
-    if (pins[k] && now[k]) return now[k]
     const all = pool(k)
     const fresh = all.filter(i => i.id !== now[k]?.id)
     const from = fresh.length ? fresh : all
@@ -103,7 +129,10 @@ export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasi
   else dress = dresses > 0 && random() * (dresses + separates) < dresses
 
   const next: Outfit = {}
+  const kept = SLOTS.filter(s => pins[s] && now[s])
+  for (const s of kept) next[s] = now[s]
   const wear = (k: Kind) => {
+    if (kept.some(s => kindOf(s) === k)) return
     const i = pick(k)
     if (i) next[k] = i
   }
@@ -112,15 +141,15 @@ export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasi
     wear('atasan')
     wear('bawahan')
   }
-  const maybe = (k: Kind, chance = 0.5) => { if ((pins[k] && now[k]) || random() < chance) wear(k) }
+  const maybe = (k: Kind, chance = 0.5) => { if (random() < chance) wear(k) }
   maybe('luaran', coat)
   wear('sepatu')
   // Who owns headscarves or bags usually wears one; the rest is for variety.
   wear('tas')
-  if (!(pins.topi && now.topi) || (pins.kerudung && now.kerudung)) wear('kerudung')
+  if (!next.topi) wear('kerudung')
   maybe('perhiasan')
   maybe('sabuk')
-  if (!next.kerudung || pins.topi) maybe('topi')
+  if (!next.kerudung) maybe('topi')
   return next
 }
 

@@ -14,6 +14,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -290,6 +291,15 @@ func TestOutfitsByDate(t *testing.T) {
 	c.want(204, "PUT", "/api/outfits/2026-01-12", `{"items":[]}`)
 	c.want(204, "PUT", "/api/outfits/2026-01-05", fmt.Sprintf(`{"items":[%d]}`, top))
 	is(fmt.Sprintf(`{"first":"2025-03-03","days":[{"day":"2026-01-05","items":[%d],"gone":[],"occasion":null}]}`, top))
+
+	// Two bags and four pieces of jewellery fit in, but not the whole wardrobe.
+	var many []string
+	for n := range wardrobe.MaxOutfit + 1 {
+		many = append(many, strconv.FormatInt(c.add(fmt.Sprintf("Cincin %d", n), "perhiasan"), 10))
+	}
+	c.want(400, "PUT", "/api/outfits/2026-01-20", `{"items":[`+strings.Join(many, ",")+`]}`)
+	c.want(204, "PUT", "/api/outfits/2026-01-20", `{"items":[`+strings.Join(many[1:], ",")+`]}`)
+	c.want(400, "POST", "/api/favourites", `{"items":[`+strings.Join(many, ",")+`]}`)
 
 	for _, bad := range []string{"0", "2026-02-30", "2026-1-5", "x"} {
 		c.want(404, "PUT", "/api/outfits/"+bad, `{"items":[]}`)

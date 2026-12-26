@@ -50,8 +50,8 @@ func (s *Service) Favourites(ctx context.Context, user int64) ([]Favourite, erro
 // AddFavourite keeps an outfit. The same clothes twice are one favourite.
 func (s *Service) AddFavourite(ctx context.Context, user int64, ids []int64) (int64, error) {
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
-	if len(ids) == 0 || len(ids) > len(Types) {
-		return 0, InvalidError("pilih satu sampai sepuluh barang")
+	if len(ids) == 0 || len(ids) > MaxOutfit {
+		return 0, InvalidError("pilih satu sampai tiga belas barang")
 	}
 	var id int64
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {

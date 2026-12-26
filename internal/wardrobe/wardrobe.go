@@ -25,7 +25,10 @@ import (
 const (
 	// MaxItems bounds how much one account can store.
 	MaxItems = 400
-	maxBytes = 400 << 20 // of pictures per account
+	// MaxOutfit is one of each kind, a second bag and four pieces of jewellery.
+	// With the photo of the user that is as many pictures as Gemini takes.
+	MaxOutfit = 13
+	maxBytes  = 400 << 20 // of pictures per account
 
 	itemSide = 1100
 	bodySide = 1280
@@ -464,8 +467,8 @@ func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int
 	if err != nil {
 		return err
 	}
-	if len(ids) > len(Types) {
-		return InvalidError("satu outfit paling banyak sepuluh barang")
+	if len(ids) > MaxOutfit {
+		return InvalidError("satu outfit paling banyak tiga belas barang")
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx, user); err != nil {
@@ -609,8 +612,8 @@ type Piece struct {
 // stored under. It fails unless every one belongs to the user.
 func (s *Service) Outfit(ctx context.Context, user int64, ids []int64) ([]Piece, string, error) {
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
-	if len(ids) == 0 || len(ids) > len(Types) {
-		return nil, "", InvalidError("pilih satu sampai sepuluh barang")
+	if len(ids) == 0 || len(ids) > MaxOutfit {
+		return nil, "", InvalidError("pilih satu sampai tiga belas barang")
 	}
 	rows, err := s.db.Query(ctx, `SELECT type, image FROM items WHERE user_id = $1 AND id = ANY($2) ORDER BY id`, user, ids)
 	if err != nil {
