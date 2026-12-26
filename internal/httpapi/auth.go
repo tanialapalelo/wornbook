@@ -112,7 +112,7 @@ func (d Deps) session(w http.ResponseWriter, r *http.Request) {
 	user, err := d.user(r)
 	switch {
 	case errors.Is(err, auth.ErrNoSession):
-		writeJSON(w, http.StatusOK, map[string]any{"user": nil})
+		writeJSON(w, http.StatusOK, map[string]any{"user": nil, "count": d.CountID})
 	case err != nil:
 		d.fail(w, r, err)
 	default:
@@ -124,6 +124,7 @@ func (d Deps) describe(u auth.User) map[string]any {
 	return map[string]any{
 		"user":     map[string]string{"email": u.Email},
 		"features": map[string]bool{"tag": d.Tagger != nil, "tryon": d.Fitter != nil},
+		"count":    d.CountID,
 	}
 }
 

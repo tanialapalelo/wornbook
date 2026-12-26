@@ -1,4 +1,5 @@
 import { ApiError, imageURL, type Occasion, type Purpose, type Saved } from './api'
+import { visit } from './count'
 import { dayName, lastWeek, monday, plus, today, weekday, weekName, type Day } from './dates'
 import { busy, dialog, el, problem, say, select } from './dom'
 import { icon } from './icons'
@@ -23,6 +24,7 @@ export function openUsual(room: Room) {
   const page = el('div', { className: 'biasa' })
   const body = el('div', { className: 'isi' }, el('div', { className: 'jenis', aria: { role: 'group', label: t('Yang diatur', 'What to set') } }, ...parts), page)
   const d = dialog(t('Atur hari', 'Plan days'), body)
+  visit('/plan-days')
   const turnTo = (n: number) => { parts.forEach((b, i) => b.setAttribute('aria-pressed', String(i === n))); return ++view }
 
   function row(on: Day, saved: Saved | undefined) {
@@ -106,6 +108,7 @@ export function openUsual(room: Room) {
 export function openOccasions(room: Room) {
   const body = el('div', { className: 'isi' })
   const d = dialog(t('Acara', 'Occasions'), body)
+  visit('/occasions')
 
   function menu() {
     const known = occasionsOf(room.items)

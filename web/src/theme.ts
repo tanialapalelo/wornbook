@@ -1,5 +1,6 @@
 // The look of the book. It is kept on the device, like the language; the
 // colours, pen and paper of each theme are at the top of style.css.
+import { count } from './count'
 import { el } from './dom'
 import { t } from './lang'
 
@@ -25,7 +26,7 @@ function setTheme(v: Theme) {
 
 /** One small book cover to press for each theme. */
 export function themes(changed = () => {}) {
-  const all = THEMES.map(([v, name]) => el('button', { type: 'button', title: name, onclick: () => { setTheme(v); mark(); changed() } },
+  const all = THEMES.map(([v, name]) => el('button', { type: 'button', title: name, onclick: () => { if (v !== theme()) count('theme-chosen', { theme: v ? 'blue' : 'pink' }); setTheme(v); mark(); changed() } },
     el('i', { className: `sampul ${v}` }), el('span', {}, name)))
   const mark = () => all.forEach((b, n) => { b.ariaPressed = String(THEMES[n]![0] === theme()) })
   mark()

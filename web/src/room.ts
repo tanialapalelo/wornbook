@@ -1,6 +1,7 @@
 import { api, ApiError, photoURL, type Favourite, type Item, type Kind, type Note, type Occasion, type Place, type Purpose, type Saved, type Session, type Sky } from './api'
 import { openAdd } from './add'
 import { openCloset } from './closet'
+import { count, visit } from './count'
 import { dateOf, dayName, FIRST_WEEK, lastWeek, monday, monthName, plus, today, weekday, weekName, type Day } from './dates'
 import { busy, el, problem, say } from './dom'
 import { openDiary } from './diary'
@@ -108,6 +109,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   let locks = new Set<number>() // by piece, so a lock can't move on to another
   let saving = false, explained = false, added = false, told = false
   let before: Outfit = {} // what was worn last in each place
+  let by: 'suggestion' | 'hand' | 'favourite' = 'suggestion' // who made the outfit that is shown
   let chosen: Slot | '' = '' // the sticker that was pressed
   let group = '' // the kind shown on the right page, or everything
 
@@ -159,7 +161,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const extra = el('div', { className: 'minggu' })
   const manage = el('button', { type: 'button', className: 'panah', title: t('Tambah atau atur acara', 'Add or change occasions'), aria: { label: t('Tambah atau atur acara', 'Add or change occasions') }, onclick: () => openOccasions(room) }, icon('plus'))
   const purpose = el('div', { className: 'acara', aria: { role: 'group', label: t('Untuk acara', 'Occasion') } })
-  const mix = el('button', { type: 'button', onclick: () => { mixUp(); draw() } })
+  const mix = el('button', { type: 'button', onclick: () => { mixUp(); draw(); count('outfits-shuffled') } })
   const fit = el('button', { type: 'button', onclick: () => openTryOn(room.outfit) }, t('Coba di saya', 'Try on'))
   const save = el('button', { type: 'button', className: 'utama' })
   const actions = el('div', { className: 'aksi' }, mix, !!session.features?.tryon && fit, save)
@@ -268,9 +270,11 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       await sent
       writes++ // what is being read right now may not have it yet
       noted({ day: on, note: room.notes.get(on)?.note ?? '', photo: !!photo })
+      if (photo) count('day-photo-added')
     },
     async wash(ids, dirty) {
       await api.wash(ids, dirty)
+      count('laundry-changed', { to: dirty ? 'wash' : 'clean', pieces: ids.length })
       room.items = room.items.map(i => (ids.includes(i.id) ? { ...i, washing: dirty } : i))
       const kept = lockedPieces()
       room.outfit = renew(room.outfit, room.items)
@@ -356,6 +360,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       room.outfit = fill(putOn(room.outfit, item, at), room.items, before, occasion)
       tellUnlocked(kept)
       if (chosen) chosen = slotWith(room.outfit, item.id)!
+      by = 'hand'
       play('tempel')
       draw()
     },
@@ -422,6 +427,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
         favourites = favourites.filter(f => f.id !== old.id)
       } else {
         const { id } = await api.addFavourite(ids)
+        count('favourite-saved')
         favourites = [{ id, items: ids }, ...favourites.filter(f => f.id !== id)]
         play('tempel')
         pop(heart.firstElementChild)
@@ -438,6 +444,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     locks = new Set()
     const all = room.items.filter(i => f.items.includes(i.id)), off = all.filter(i => !suits(i, ''))
     room.outfit = fill(toOutfit(all.filter(i => !off.includes(i)).map(i => i.id), room.items), room.items, before, occasion)
+    by = 'favourite'
     if (off.length) say(t(`${off.map(nameOf).join(', ')} tidak bisa dipakai sekarang.`, `${off.map(nameOf).join(', ')} can't be worn now.`))
     play('tempel')
     draw()
@@ -470,6 +477,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   }
 
   function mixUp() {
+    by = 'suggestion'
     before = { ...before, ...room.outfit }
     room.outfit = shuffle(room.items, room.outfit, Object.fromEntries(SLOTS.map(s => [s, locked(s)])) as Pins, occasion, useCount(room.week, day), Math.random, coatChance(room.sky, date(day)))
     play('balik')
@@ -537,6 +545,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
   function take(i: Item) {
     delete room.outfit[slotWith(room.outfit, i.id)!]
+    by = 'hand'
     chosen = ''
     play('balik')
     draw()
@@ -549,6 +558,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     chosen = group = ''
     occasion = occasionFor(purposeOf(d), room.items)
     room.outfit = outfitOf(d)
+    by = 'hand' // unless it is made up below
     // A day gone by of which only names are left stays as it was.
     const over = date(d) < today() && saved.get(date(d))?.gone.length
     if (!Object.keys(room.outfit).length && room.items.length && !over && !isRest(d)) mixUp()
@@ -632,7 +642,9 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       const gone = on < today() ? saved.get(on)?.gone ?? [] : []
       // A day that needed none has one now; which occasion it was for stays known.
       const p = occasion || purposeOf(day), purpose = p === REST ? '' : p
+      const made = by
       await write(() => api.plan(on, ids, gone.length > 0, purpose))
+      count('outfit-saved', { by: made, pieces: ids.length, day: on === today() ? 'today' : on > today() ? 'ahead' : 'past' })
       const open = on === date(day)
       if (monday(on) === week0) saved.set(on, { day: on, items: ids, gone, occasion: purpose })
       play('tempel')
@@ -764,6 +776,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     const { items, outfit } = room
     for (const id of locks) if (!slotWith(outfit, id)) locks.delete(id) // a lock ends when its piece leaves
     const none = !items.length, focus = document.activeElement?.id
+    if (!document.querySelector('dialog[open]')) visit(done ? '/week' : '/day')
 
     weekLabel.textContent = weekName(week0)
     back.hidden = none || (!done && date(day) === today())
@@ -839,7 +852,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     if (none) {
       const demo = (forMen: boolean, text: string) => {
         const b = el('button', { type: 'button' }, text)
-        b.onclick = () => void busy(b, t('Menempel baju…', 'Sticking clothes in…'), async () => { await api.addSamples(forMen); await room.reload() })
+        b.onclick = () => void busy(b, t('Menempel baju…', 'Sticking clothes in…'), async () => { await api.addSamples(forMen); count('examples-added'); await room.reload() })
         return b
       }
       laid = ''

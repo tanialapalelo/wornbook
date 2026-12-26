@@ -1,5 +1,6 @@
 import { api, imageURL, type Details } from './api'
 import { coloursIn } from './colours'
+import { count as tally, visit } from './count'
 import { details } from './details'
 import { busy, el, problem, say, spread } from './dom'
 import { icon } from './icons'
@@ -20,6 +21,8 @@ interface Entry {
   whole?: Blob
   cut?: Blob | null
   form?: ReturnType<typeof details>
+  /** What the form held after Claude filled it in. */
+  filled?: string
 }
 
 /** Adding clothes: the photo large on the left page, what it is on the right. */
@@ -50,6 +53,7 @@ export function openAdd(room: Room, tagging: boolean) {
       for (const url of urls) URL.revokeObjectURL(url)
       if (changed) room.reload().catch(problem)
     })
+  visit('/add')
   d.classList.add('tambah')
   // Photos can also be dropped anywhere on the book.
   d.ondragover = e => e.preventDefault()
@@ -110,7 +114,10 @@ export function openAdd(room: Room, tagging: boolean) {
     e.note = t('Mengenali baju…', 'Looking at what it is…')
     try {
       const found: Partial<Details> = await api.tag(cut)
-      if (JSON.stringify(form.read()) === before) form.write(found) // never over what was typed meanwhile
+      if (JSON.stringify(form.read()) === before) { // never over what was typed meanwhile
+        form.write(found)
+        e.filled = JSON.stringify(form.read())
+      }
       e.note = t('Diisi otomatis. Periksa dulu sebelum ditempel.', 'Filled in for you. Check it before sticking it in.')
     } catch (x) { e.note = x instanceof Error ? x.message : '' }
     draw()
@@ -119,7 +126,9 @@ export function openAdd(room: Room, tagging: boolean) {
   async function store(e: Entry) {
     if (e.state !== 'ready') return
     e.state = 'saving'
-    try { await api.add(e.form!.read(), e.picture!) } catch (x) { e.state = 'ready'; throw x }
+    const item = e.form!.read()
+    try { await api.add(item, e.picture!) } catch (x) { e.state = 'ready'; throw x }
+    tally('clothes-added', { type: item.type, background: e.picture === e.cut ? 'removed' : 'kept', ai: !e.filled ? 'not used' : e.filled === JSON.stringify(item) ? 'kept' : 'corrected' })
     e.state = 'saved'
     changed = true
     if (closed) await room.reload()

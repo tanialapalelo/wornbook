@@ -1,5 +1,6 @@
 import { api, imageURL, type Fit, type Item, type Kind } from './api'
 import { coloursIn } from './colours'
+import { count as tally, visit } from './count'
 import { details } from './details'
 import { busy, dialog, el, problem, select } from './dom'
 import { many, nameOf, t } from './lang'
@@ -20,6 +21,7 @@ export function openCloset(room: Room) {
   }
 
   function overview(focus?: number) {
+    visit('/wardrobe')
     const samples = el('button', { type: 'button', className: 'tautan' }, t('Hapus baju contoh', 'Remove the example clothes'))
     let sure = false
     samples.onclick = () => {
@@ -42,6 +44,7 @@ export function openCloset(room: Room) {
     }
     const find = el('input', { type: 'search', value: typed, maxLength: 60, autocomplete: 'off', placeholder: t('Cari nama, warna, acara', 'Search name, colour, occasion'), aria: { label: t('Cari baju', 'Search clothes') } })
     find.oninput = () => { typed = find.value; show() }
+    find.onchange = () => { if (typed.trim()) tally('clothes-searched', { found: !!none.hidden }) }
     show()
     body.replaceChildren(
       el('div', { className: 'saring' }, find,
@@ -54,6 +57,7 @@ export function openCloset(room: Room) {
   }
 
   function one(item: Item) {
+    visit('/piece')
     const form = details(item, room.items)
     fetch(imageURL(item.id)).then(r => r.blob()).then(coloursIn).then(form.colours, () => {}) // only a help
     const save = el('button', { className: 'utama' }, t('Simpan', 'Save'))
@@ -110,7 +114,7 @@ export function openCloset(room: Room) {
       e.preventDefault()
       void busy(save, t('Menyimpan…', 'Saving…'), async () => {
         await room.update(item, form.read())
-        if (picture) await room.replacePhoto(item, picture)
+        if (picture) { await room.replacePhoto(item, picture); tally('photo-replaced') }
         overview(item.id)
       })
     }

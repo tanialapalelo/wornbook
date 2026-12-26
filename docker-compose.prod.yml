@@ -29,6 +29,7 @@ services:
       TAG_DAILY_TOTAL: ${TAG_DAILY_TOTAL:-300}
       TRYON_DAILY_LIMIT: ${TRYON_DAILY_LIMIT:-10}
       TRYON_DAILY_TOTAL: ${TRYON_DAILY_TOTAL:-30}
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
       GOMEMLIMIT: 800MiB # below mem_limit, so memory is cleaned up in time
     ports: ["127.0.0.1:${APP_PORT:-8092}:8080"]
     read_only: true

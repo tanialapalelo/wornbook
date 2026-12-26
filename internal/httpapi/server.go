@@ -52,6 +52,8 @@ type Deps struct {
 	// TrustProxy reads the client address from X-Forwarded-For. Set it only
 	// when a proxy is the sole way in.
 	TrustProxy bool
+	// CountID is given to the page, which counts visits under it; empty is off.
+	CountID string
 
 	uploads *turns
 	asks    *asks

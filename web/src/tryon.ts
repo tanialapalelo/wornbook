@@ -1,4 +1,5 @@
 import { api, tryOnURL } from './api'
+import { count, seconds, visit } from './count'
 import { busy, dialog, el, problem } from './dom'
 import { nameOf, t } from './lang'
 import { open, toJPEG } from './photo'
@@ -38,7 +39,8 @@ export function openTryOn(outfit: Outfit) {
     const go = el('button', { type: 'button', className: 'utama' }, t('Coba outfit ini', 'Try this outfit'))
     let drawn = false
     go.onclick = () => void busy(go, t('Menggambar, tunggu sebentar…', 'Drawing, one moment…'), async () => {
-      const { id } = await api.tryOn(ids, drawn)
+      const from = performance.now(), { id } = await api.tryOn(ids, drawn)
+      count('tried-on', { time: seconds(performance.now() - from) })
       const res = await fetch(tryOnURL(id))
       if (!res.ok) throw new Error(t('Gambarnya tidak bisa dibuka.', 'The picture could not be opened.'))
       img.src = view(await res.blob())
@@ -51,5 +53,6 @@ export function openTryOn(outfit: Outfit) {
       el('small', {}, t('Sekitar Rp620 per gambar. Outfit yang sudah pernah dicoba tidak dibayar lagi. Hasilnya gambaran, bukan ukuran pas badan.', 'About Rp620 per picture. An outfit you tried before costs nothing again. It gives an impression, not your exact size.')),
       choose(t('Ganti foto', 'Change photo')), remove, el('small', {}, t('Menghapus atau mengganti foto juga menghapus semua gambar hasilnya.', 'Deleting or changing the photo also deletes every picture made from it.'))))
   }
+  visit('/try-on')
   start().catch(e => { d.close(); problem(e) })
 }

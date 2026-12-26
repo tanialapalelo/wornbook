@@ -1,3 +1,4 @@
+import { count, routeOf } from './count'
 import { lang, t } from './lang'
 
 export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu' | 'tas' | 'kerudung' | 'perhiasan' | 'topi' | 'sabuk'
@@ -51,6 +52,8 @@ export interface Item extends Details {
 export interface Session {
   user: { email: string } | null
   features?: { tag: boolean; tryon: boolean }
+  /** The website in Umami, when visits are counted. */
+  count?: string
 }
 
 export class ApiError extends Error {
@@ -72,6 +75,7 @@ async function send(method: string, path: string, body?: BodyInit, type?: string
   }
   if (res.ok) return res
   if (res.status === 401 && !path.startsWith('/auth/')) onExpired()
+  if (res.status >= 500) count('request-failed', { route: `${method} ${routeOf(path)}`, status: res.status })
   const problem = await res.json().catch(() => null) as { message?: string } | null
   throw new ApiError(res.status, problem?.message ?? t('Ada yang salah. Coba lagi.', 'Something went wrong. Try again.'))
 }

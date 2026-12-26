@@ -1,5 +1,6 @@
 import './style.css'
 import { api, newVisit, whenExpired, type Session } from './api'
+import { count, counting, startCounting, visit } from './count'
 import { busy, el, problem } from './dom'
 import { lang, setLang, t } from './lang'
 import { openRoom } from './room'
@@ -30,6 +31,7 @@ function enter(s: Session) {
 }
 
 function welcome(isNew = false) {
+  visit(isNew ? '/signup' : '/login')
   const email = el('input', { type: 'email', name: 'email', autocomplete: 'username', required: true })
   const password = el('input', { type: 'password', name: 'password', autocomplete: isNew ? 'new-password' : 'current-password', required: true, minLength: isNew ? 10 : 1, maxLength: 128 })
   const code = el('input', { type: 'text', name: 'code', autocomplete: 'off', required: true })
@@ -42,11 +44,16 @@ function welcome(isNew = false) {
     el('label', {}, 'Email', email),
     el('label', {}, t('Kata sandi', 'Password'), password, isNew && el('small', {}, t('Paling sedikit 10 karakter', 'At least 10 characters'))),
     isNew && el('label', {}, t('Kode undangan', 'Invitation code'), code),
+    isNew && counting() && el('small', {}, t('Kami menghitung fitur mana yang dipakai, tanpa cookie. Baju, foto, dan catatan Anda tidak pernah ikut.', 'We count which features are used, without cookies. Your clothes, photos and notes are never part of it.')),
     go,
     el('button', { type: 'button', className: 'tautan', onclick: () => welcome(!isNew) }, isNew ? t('Sudah punya akun? Masuk', 'Already have an account? Log in') : t('Belum punya akun? Buat akun', 'No account yet? Sign up')))
   form.onsubmit = e => {
     e.preventDefault()
-    void busy(go, t('Sebentar…', 'One moment…'), async () => enter(await (isNew ? api.signUp(email.value, password.value, code.value) : api.login(email.value, password.value))))
+    void busy(go, t('Sebentar…', 'One moment…'), async () => {
+      const s = await (isNew ? api.signUp(email.value, password.value, code.value) : api.login(email.value, password.value))
+      count(isNew ? 'signed-up' : 'logged-in')
+      enter(s)
+    })
   }
   const picture = (src: string, className: string) => el('img', { src, className, alt: '' })
   const outfit = el('div', { className: 'tempelan' })
@@ -62,4 +69,4 @@ function welcome(isNew = false) {
 }
 
 whenExpired(() => enter({ user: null }))
-api.session().then(enter, e => { welcome(); problem(e) })
+api.session().then(s => { startCounting(s.count); enter(s) }, e => { welcome(); problem(e) })

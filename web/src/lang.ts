@@ -2,6 +2,8 @@
 // What is stored (kinds, occasions, colours) stays Indonesian; only what is
 // shown changes.
 
+import { count } from './count'
+
 let chosen: 'en' | 'id' = 'en'
 try { if (localStorage.getItem('bahasa') === 'id') chosen = 'id' } catch { /* private mode */ }
 export const lang = chosen
@@ -11,6 +13,7 @@ export const many = (n: number, id: string, one: string, more = `${one}s`) => `$
 
 export function setLang(v: 'en' | 'id') {
   try { localStorage.setItem('bahasa', v) } catch { /* private mode */ }
+  count('language-chosen', { language: v })
   location.reload()
 }
 

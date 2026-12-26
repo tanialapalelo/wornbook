@@ -1,4 +1,5 @@
 import { api, type Forecast, type Place, type Sky } from './api'
+import { visit } from './count'
 import { busy, dialog, el } from './dom'
 import type { IconName } from './icons'
 import { t } from './lang'
@@ -58,5 +59,6 @@ export function openPlace(room: Room) {
     form, note, found, !!room.sky.place && off,
     el('small', {}, t('Data cuaca dari ', 'Weather data by '), el('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener noreferrer' }, 'Open-Meteo.com'),
       t('. Yang dikirim ke sana hanya nama kota dan letaknya, tanpa akun Anda.', '. Only the name and position of the city go there, never your account.'))))
+  visit('/weather')
   name.focus()
 }

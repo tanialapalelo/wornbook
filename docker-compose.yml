@@ -29,6 +29,7 @@ services:
       SIGNUP_CODE: ${SIGNUP_CODE:-lemari-di-laptop}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
     ports: ["127.0.0.1:${APP_PORT:-8092}:8080"]
     read_only: true
     cap_drop: [ALL]
