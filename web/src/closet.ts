@@ -9,7 +9,7 @@ import { FITS, KIND_NAMES, type Room } from './room'
 export function openCloset(room: Room) {
   let kind: Kind | '' = '', fit: Fit | '' | 'cuci' = ''
   const body = el('div', { className: 'isi' })
-  const d = dialog(t('Semua baju', 'All clothes'), body)
+  const d = dialog(t('Isi lemari', 'My wardrobe'), body)
 
   function overview(focus?: number) {
     const shown = room.items.filter(i => (!kind || i.type === kind) && (!fit || (fit === 'cuci' ? i.washing : i.fit === fit)))

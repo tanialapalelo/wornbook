@@ -36,8 +36,8 @@ export function openLaundry(room: Room) {
       el('div', { className: 'tali' }, ...wash.slice(n * ON_A_LINE, (n + 1) * ON_A_LINE).map(i => piece(i, false))))
       : [el('div', { className: 'tali' }), el('p', {}, t('Tidak ada yang dicuci. Baju di cucian tidak ditawarkan sampai bersih lagi.', 'Nothing in the wash. Clothes in the wash are not offered until they are clean again.'))]))
     lately.replaceChildren(...recent.map(i => piece(i, true)))
-    hint.textContent = recent.length ? t('Tekan yang mau dicuci. Baju lain bisa dari Semua baju.', 'Press what needs washing. Anything else can go in from All clothes.')
-      : t('Tidak ada yang dipakai tujuh hari terakhir. Baju lain bisa dimasukkan dari Semua baju.', 'Nothing was worn in the last seven days. Other clothes can go in from All clothes.')
+    hint.textContent = recent.length ? t('Tekan yang mau dicuci. Baju lain bisa dari Isi lemari.', 'Press what needs washing. Anything else can go in from My wardrobe.')
+      : t('Tidak ada yang dipakai tujuh hari terakhir. Baju lain bisa dimasukkan dari Isi lemari.', 'Nothing was worn in the last seven days. Other clothes can go in from My wardrobe.')
   }
   draw()
   room.plans(plus(today(), -7), today()).then(days => { worn = new Set([...days.values()].flatMap(o => o.items)); draw() }, problem)
