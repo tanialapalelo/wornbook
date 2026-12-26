@@ -1,0 +1,59 @@
+package httpapi
+
+import "net/http"
+
+// inLanguage notes which language the page asked for. writeError reads it back
+// from the response header; Indonesian is what the messages are written in.
+func inLanguage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept-Language") == "en" { // exactly what the web app sends
+			w.Header().Set("Content-Language", "en")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// english has every message a user can see. A test keeps it complete.
+var english = map[string]string{
+	"Terlalu banyak percobaan. Coba lagi 10 menit lagi.":      "Too many tries. Try again in 10 minutes.",
+	"Kode undangan salah.":                                    "That invitation code is wrong.",
+	"Alamat email ini tidak benar.":                           "That is not a valid email address.",
+	"Kata sandi harus 10 sampai 128 karakter.":                "The password needs 10 to 128 characters.",
+	"Email ini sudah punya akun. Masuk saja.":                 "This email already has an account. Log in instead.",
+	"Email atau kata sandi salah.":                            "Wrong email or password.",
+	"Masuk dulu.":                                             "Log in first.",
+	"Isian tidak bisa dibaca.":                                "The form could not be read.",
+	"Fotonya belum ada.":                                      "The photo is missing.",
+	"Pengenalan otomatis belum dinyalakan.":                   "Recognising clothes is not switched on.",
+	"Baju ini tidak berhasil dikenali. Isi sendiri, ya.":      "This one was not recognised. Please fill it in yourself.",
+	"Fitur ini belum dinyalakan.":                             "This feature is not switched on.",
+	"Tambahkan foto Anda dulu.":                               "Add a photo of yourself first.",
+	"Gambarnya tidak berhasil dibuat. Coba lagi.":             "The picture could not be made. Try again.",
+	"Alamat ini tidak ada.":                                   "This address does not exist.",
+	"Foto ini tidak bisa dibaca. Pakai JPEG atau PNG.":        "This photo could not be read. Use a JPEG or PNG.",
+	"Tidak ditemukan.":                                        "Not found.",
+	"Lemari sudah penuh. Hapus baju yang tidak dipakai dulu.": "The wardrobe is full. Remove clothes you no longer wear first.",
+	"Tanggal ini sudah punya outfit.":                         "This date already has an outfit.",
+	"Jatah hari ini sudah habis. Coba lagi besok.":            "Today's limit is used up. Try again tomorrow.",
+	"Ada yang salah di server. Coba lagi.":                    "Something went wrong on the server. Try again.",
+	"Foto terlalu besar, paling besar 10 MB.":                 "The photo is too big, 10 MB at most.",
+	"Foto tidak terkirim utuh.":                               "The photo did not arrive in one piece.",
+
+	"tanggal tidak dikenal":                           "Unknown date.",
+	"nama harus 1 sampai 60 huruf":                    "The name needs 1 to 60 characters.",
+	"terlalu banyak warna":                            "Too many colours.",
+	"nama atau warna berisi huruf yang tidak dikenal": "The name or colour has unknown characters.",
+	"jenis baju tidak dikenal":                        "Unknown type of clothing.",
+	"ukuran tidak dikenal":                            "Unknown fit.",
+	"paling banyak 12 acara":                          "12 occasions at most.",
+	"nama acara harus 1 sampai 24 huruf":              "The name of an occasion needs 1 to 24 characters.",
+	"nama acara berisi huruf yang tidak dikenal":      "The name of the occasion has unknown characters.",
+	"nama acara harus berisi huruf":                   "The name of an occasion needs letters.",
+	`"Semua" sudah dipakai, pilih nama lain`:          "That name is taken, choose another one.",
+	"terlalu banyak baju":                             "Too many clothes.",
+	"rentang tanggal paling panjang dua bulan":        "Two months at a time at most.",
+	"seminggu ada tujuh hari":                         "A week has seven days.",
+	"satu outfit paling banyak sepuluh barang":        "An outfit has ten pieces at most.",
+	"tanggal ini terlalu jauh":                        "That date is too far away.",
+	"pilih satu sampai sepuluh barang":                "Choose one to ten pieces.",
+}

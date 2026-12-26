@@ -17,14 +17,14 @@ test('the weekend belongs to the week before it', () => {
 })
 
 test('weeks have a name people use', () => {
-  expect(weekName('2026-12-21', '2026-12-25')).toBe('Minggu ini')
-  expect(weekName('2026-12-28', '2026-12-25')).toBe('Minggu depan')
-  expect(weekName('2026-12-14', '2026-12-25')).toBe('Minggu lalu')
-  expect(weekName('2026-12-28', '2026-12-26')).toBe('Minggu depan')
-  expect(weekName('2026-12-21', '2026-12-26')).toBe('Minggu ini')
-  expect(weekName('2026-12-07', '2026-12-25')).toBe('7–13 Des')
+  expect(weekName('2026-12-21', '2026-12-25')).toBe('This week')
+  expect(weekName('2026-12-28', '2026-12-25')).toBe('Next week')
+  expect(weekName('2026-12-14', '2026-12-25')).toBe('Last week')
+  expect(weekName('2026-12-28', '2026-12-26')).toBe('Next week')
+  expect(weekName('2026-12-21', '2026-12-26')).toBe('This week')
+  expect(weekName('2026-12-07', '2026-12-25')).toBe('7–13 Dec')
   expect(weekName('2027-02-01', '2026-12-25')).toBe('1–7 Feb 2027')
-  expect(weekName('2026-11-30', '2026-12-25')).toBe('30 Nov – 6 Des')
+  expect(weekName('2026-11-30', '2026-12-25')).toBe('30 Nov – 6 Dec')
 })
 
 test('months', () => {

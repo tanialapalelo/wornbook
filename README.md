@@ -2,9 +2,10 @@
 
 A wardrobe in a scrapbook. Photograph your clothes, turn them into stickers, and
 put together the outfits for a week on the pages of a planner. The interface is in
-Indonesian.
+English or Indonesian.
 
-- **Add clothes**: the background is removed in the browser, on your device.
+- **Add clothes**: the background is removed in the browser, on your device. The
+  colours are read from the photo and the type follows from the name.
 - **The book**: the left page has the outfit of one day, the right page the week
   and everything else that suits. Tap a sticker to change it, lock what you like
   and shuffle the rest. A lock belongs to that one piece. Clothes marked too small stay out of the way, and what you wore

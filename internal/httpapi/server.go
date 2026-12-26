@@ -20,7 +20,7 @@ import (
 
 // Tagger describes a garment on a photo.
 type Tagger interface {
-	Tag(ctx context.Context, jpeg []byte) (ai.Tag, error)
+	Tag(ctx context.Context, jpeg []byte, english bool) (ai.Tag, error)
 }
 
 // Fitter draws an outfit on a person.
@@ -84,7 +84,7 @@ func New(d Deps) http.Handler {
 	// Writes from another site are refused by the browser's own Sec-Fetch-Site
 	// or Origin header. SameSite cookies alone would let a sibling subdomain in.
 	csrf := http.NewCrossOriginProtection()
-	return d.securityHeaders(csrf.Handler(d.requireSession(mux)))
+	return d.securityHeaders(inLanguage(csrf.Handler(d.requireSession(mux))))
 }
 
 const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; " +
@@ -124,6 +124,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
+	if en := english[message]; en != "" && w.Header().Get("Content-Language") == "en" {
+		message = en
+	}
 	writeJSON(w, status, map[string]string{"error": code, "message": message})
 }
 

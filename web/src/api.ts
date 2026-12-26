@@ -1,3 +1,5 @@
+import { lang, t } from './lang'
+
 export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu' | 'tas' | 'kerudung' | 'perhiasan' | 'topi' | 'sabuk'
 /** Free text in lower case, such as "kantor" or "olahraga". */
 export type Occasion = string
@@ -51,14 +53,14 @@ export const whenExpired = (f: () => void) => { onExpired = f }
 async function send(method: string, path: string, body?: BodyInit, type?: string): Promise<Response> {
   let res: Response
   try {
-    res = await fetch('/api' + path, { method, body, headers: type ? { 'Content-Type': type } : undefined })
+    res = await fetch('/api' + path, { method, body, headers: { 'Accept-Language': lang, ...(type && { 'Content-Type': type }) } })
   } catch {
-    throw new ApiError(0, 'Tidak tersambung ke server. Periksa internetnya.')
+    throw new ApiError(0, t('Tidak tersambung ke server. Periksa internetnya.', 'No connection to the server. Check your internet.'))
   }
   if (res.ok) return res
   if (res.status === 401 && !path.startsWith('/auth/')) onExpired()
   const problem = await res.json().catch(() => null) as { message?: string } | null
-  throw new ApiError(res.status, problem?.message ?? 'Ada yang salah. Coba lagi.')
+  throw new ApiError(res.status, problem?.message ?? t('Ada yang salah. Coba lagi.', 'Something went wrong. Try again.'))
 }
 const json = async <T>(method: string, path: string, body?: unknown) =>
   (await send(method, path, body === undefined ? undefined : JSON.stringify(body), 'application/json')).json() as Promise<T>

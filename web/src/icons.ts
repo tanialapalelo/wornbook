@@ -6,6 +6,7 @@ const PATHS = {
   right: ['m9 18 6-6-6-6'],
   check: ['M20 6 9 17l-5-5'],
   plus: ['M5 12h14', 'M12 5v14'],
+  dots: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   close: ['M18 6 6 18', 'm6 6 12 12'],
 }
 const NS = 'http://www.w3.org/2000/svg'

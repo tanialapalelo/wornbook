@@ -30,7 +30,7 @@ const (
 	itemSide = 1100
 	bodySide = 1280
 	maxName  = 60
-	maxColor = 30
+	maxColor = 120 // several of them
 
 	// NoOutfit marks a day that needs none; no occasion can have this name.
 	NoOutfit = "-"
@@ -98,7 +98,7 @@ func (d *Details) clean() error {
 	case d.Name == "" || utf8.RuneCountInString(d.Name) > maxName:
 		return InvalidError("nama harus 1 sampai 60 huruf")
 	case utf8.RuneCountInString(d.Color) > maxColor:
-		return InvalidError("warna paling panjang 30 huruf")
+		return InvalidError("terlalu banyak warna")
 	case !utf8.ValidString(d.Name+d.Color) || strings.ContainsRune(d.Name+d.Color, 0):
 		return InvalidError("nama atau warna berisi huruf yang tidak dikenal")
 	case !slices.Contains(Types, d.Type):

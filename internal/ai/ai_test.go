@@ -66,7 +66,7 @@ func TestDress_ReportsFailureWithoutLeakingTheAnswer(t *testing.T) {
 func TestTag(t *testing.T) {
 	const ok = `{"id":"m","type":"message","role":"assistant","model":"x","stop_reason":%q,"content":[{"type":"text","text":"{\"name\":\"Kemeja putih\",\"type\":\"atasan\",\"color\":\"putih\",\"occasions\":[\"kantor\"]}"}],"usage":{"input_tokens":1,"output_tokens":1}}`
 	url, got, _ := serve(t, 200, strings.Replace(ok, "%q", `"end_turn"`, 1))
-	tag, err := NewTagger("k", "model-x", url, http.DefaultClient).Tag(context.Background(), []byte("foto"))
+	tag, err := NewTagger("k", "model-x", url, http.DefaultClient).Tag(context.Background(), []byte("foto"), false)
 	if err != nil || tag.Name != "Kemeja putih" || tag.Type != "atasan" || len(tag.Occasions) != 1 {
 		t.Fatalf("got %+v, %v", tag, err)
 	}
@@ -74,11 +74,11 @@ func TestTag(t *testing.T) {
 		t.Errorf("request = %v", *got)
 	}
 	url, _, _ = serve(t, 200, strings.Replace(ok, "%q", `"refusal"`, 1))
-	if _, err := NewTagger("k", "m", url, http.DefaultClient).Tag(context.Background(), nil); err == nil {
+	if _, err := NewTagger("k", "m", url, http.DefaultClient).Tag(context.Background(), nil, true); err == nil {
 		t.Error("a refusal must be an error")
 	}
 	url, _, _ = serve(t, 400, `{"type":"error","error":{"type":"invalid_request_error","message":"RAHASIA"}}`)
-	if _, err := NewTagger("k", "m", url, http.DefaultClient).Tag(context.Background(), nil); err == nil || strings.Contains(err.Error(), "RAHASIA") {
+	if _, err := NewTagger("k", "m", url, http.DefaultClient).Tag(context.Background(), nil, true); err == nil || strings.Contains(err.Error(), "RAHASIA") {
 		t.Errorf("err = %v", err)
 	}
 }
