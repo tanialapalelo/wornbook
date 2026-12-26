@@ -640,6 +640,8 @@ func (s *Service) Body(ctx context.Context, user int64) (id int64, photo []byte,
 
 // Piece is one garment of an outfit with its picture.
 type Piece struct {
+	ID      int64
+	Photo   int // which photo of the garment, see Item
 	Type    string
 	Picture []byte
 }
@@ -651,7 +653,7 @@ func (s *Service) Outfit(ctx context.Context, user int64, ids []int64) ([]Piece,
 	if len(ids) == 0 || len(ids) > MaxOutfit {
 		return nil, "", InvalidError("pilih satu sampai tiga belas barang")
 	}
-	rows, err := s.db.Query(ctx, `SELECT type, image FROM items WHERE user_id = $1 AND id = ANY($2) ORDER BY id`, user, ids)
+	rows, err := s.db.Query(ctx, `SELECT id, photo, type, image FROM items WHERE user_id = $1 AND id = ANY($2) ORDER BY id`, user, ids)
 	if err != nil {
 		return nil, "", err
 	}
@@ -679,9 +681,13 @@ func (s *Service) FindTryOn(ctx context.Context, user int64, outfit string) (int
 	return id, err
 }
 
-// SaveTryOn keeps a generated picture, but only while the photo it was made
-// from is still the current one: deleting the photo must win over a slow call.
-func (s *Service) SaveTryOn(ctx context.Context, user, body int64, outfit string, picture []byte) (int64, error) {
+// SaveTryOn keeps a generated picture, but only while the photos it was made
+// from are still the current ones: a change must win over a slow call.
+func (s *Service) SaveTryOn(ctx context.Context, user, body int64, pieces []Piece, outfit string, picture []byte) (int64, error) {
+	ids, photos := make([]int64, len(pieces)), make([]int, len(pieces))
+	for i, p := range pieces {
+		ids[i], photos[i] = p.ID, p.Photo
+	}
 	jpg, err := images.Photo(ctx, picture, bodySide)
 	if err != nil {
 		return 0, err
@@ -691,6 +697,17 @@ func (s *Service) SaveTryOn(ctx context.Context, user, body int64, outfit string
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT 1 FROM body_photos WHERE user_id = $1 AND id = $2 FOR SHARE`, user, body).Scan(&n); err != nil {
 			return err
+		}
+		// After the body photo, the order in which SetBody takes them too.
+		if err := lock(ctx, tx, user); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM items JOIN unnest($2::bigint[], $3::int[]) AS p (id, photo) USING (id, photo)
+			WHERE user_id = $1`, user, ids, photos).Scan(&n); err != nil {
+			return err
+		}
+		if n != len(pieces) {
+			return ErrNotFound
 		}
 		return tx.QueryRow(ctx, `INSERT INTO tryons (user_id, outfit, image) VALUES ($1, $2, $3)
 			ON CONFLICT (user_id, outfit) DO UPDATE SET image = excluded.image RETURNING id`, user, outfit, jpg).Scan(&id)

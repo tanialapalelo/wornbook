@@ -1,5 +1,5 @@
 import './style.css'
-import { api, newVisit, whenExpired, type Session } from './api'
+import { api, forget, newVisit, whenExpired, type Session } from './api'
 import { count, counting, startCounting, visit } from './count'
 import { busy, el, problem } from './dom'
 import { lang, setLang, t } from './lang'
@@ -68,5 +68,6 @@ function welcome(isNew = false) {
   email.focus()
 }
 
-whenExpired(() => enter({ user: null }))
+// The login may have been ended from another device, so no photos stay behind.
+whenExpired(() => { forget(); enter({ user: null }) })
 api.session().then(s => { startCounting(s.count); enter(s) }, e => { welcome(); problem(e) })

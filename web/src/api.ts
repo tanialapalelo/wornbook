@@ -97,13 +97,16 @@ let visit = 0
 export const newVisit = () => { visit = Date.now() }
 export const photoURL = (day: string) => `/api/days/${day}/photo?v=${visit}-${taken.get(day) ?? 0}`
 
+/** Drops the photos this browser kept. Slow with a full cache, so nobody waits for it. */
+export const forget = () => void send('POST', '/auth/forget', undefined, undefined, true).catch(() => {})
+
 export const api = {
   session: () => json<Session>('GET', '/auth/session'),
   login: (email: string, password: string) => json<Session>('POST', '/auth/login', { email, password }),
   signUp: (email: string, password: string, code: string) => json<Session>('POST', '/auth/signup', { email, password, code }),
   logout: async () => {
     await run('POST', '/auth/logout')
-    void send('POST', '/auth/forget', undefined, undefined, true).catch(() => {}) // slow with a full cache, so nobody waits for it
+    forget()
   },
 
   /** Ends every login of the account; this browser gets a new one. */

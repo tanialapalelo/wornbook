@@ -266,6 +266,13 @@ func (d Deps) tryOn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, user := r.Context(), userID(r)
+	// The full pictures of an outfit are large: one outfit per account at a time.
+	done, err := d.uploads.take(ctx, user)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	defer done()
 	pieces, outfit, err := d.Wardrobe.Outfit(ctx, user, in.Items)
 	if err != nil {
 		d.fail(w, r, err)
@@ -299,7 +306,9 @@ func (d Deps) tryOn(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		garments[i] = ai.Garment{Kind: p.Type, JPEG: photo}
+		pieces[i].Picture = nil // not needed while the picture is made
 	}
+	done() // a slow answer must not hold up the next upload
 	if err := d.Wardrobe.Spend(ctx, user, "tryon", d.TryOnLimit); err != nil {
 		d.fail(w, r, err)
 		return
@@ -314,7 +323,7 @@ func (d Deps) tryOn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "ai", "Gambarnya tidak berhasil dibuat. Coba lagi.")
 		return
 	}
-	id, err := d.Wardrobe.SaveTryOn(ctx, user, bodyID, outfit, picture)
+	id, err := d.Wardrobe.SaveTryOn(ctx, user, bodyID, pieces, outfit, picture)
 	if err != nil {
 		d.fail(w, r, err)
 		return

@@ -89,12 +89,19 @@ func (r repository) changePassword(ctx context.Context, old userRow, hash string
 	return nil
 }
 
-func (r repository) createSession(ctx context.Context, tokenHash []byte, userID int64, expires time.Time) error {
-	_, err := r.db.Exec(ctx,
-		`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`,
-		tokenHash, userID, expires)
+// createSession logs a user in, unless the password changed after it was
+// checked: then it returns ErrInvalidCredentials. FOR SHARE waits for a change
+// that is under way, and makes a later one wait, so that it ends this login too.
+func (r repository) createSession(ctx context.Context, tokenHash []byte, user userRow, expires time.Time) error {
+	done, err := r.db.Exec(ctx,
+		`INSERT INTO sessions (token_hash, user_id, expires_at)
+		 SELECT $1, id, $3 FROM users WHERE id = $2 AND password_hash = $4 FOR SHARE`,
+		tokenHash, user.ID, expires, user.passwordHash)
 	if err != nil {
 		return fmt.Errorf("insert session: %w", err)
+	}
+	if done.RowsAffected() == 0 {
+		return ErrInvalidCredentials
 	}
 	return nil
 }

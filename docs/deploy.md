@@ -55,8 +55,18 @@ forecast stays away and the rest works.
    proxy_read_timeout 180s;
    ```
 
-   Behind a second proxy or a CDN, make sure the last `X-Forwarded-For` entry
-   is still the visitor's address.
+   Behind a CDN such as Cloudflare, `$remote_addr` is the CDN, and all visitors
+   would share one login limit. Tell nginx whom to believe, with one
+   `set_real_ip_from` for each range on <https://www.cloudflare.com/ips/>:
+
+   ```
+   set_real_ip_from 173.245.48.0/20;
+   # ... every other range ...
+   real_ip_header CF-Connecting-IP;
+   ```
+
+   Then `$remote_addr` is the visitor. Do not pass `CF-Connecting-IP` on
+   yourself: whoever reaches the server directly can invent it.
 5. Open the site, make your account, then empty `SIGNUP_CODE` and run the
    command from step 3 again if nobody else should join.
 

@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/tanialapalelo/lemari/internal/ai"
 	"github.com/tanialapalelo/lemari/internal/auth"
 	"github.com/tanialapalelo/lemari/internal/testdb"
@@ -275,6 +277,50 @@ func TestReplacingAPhoto(t *testing.T) {
 	_ = json.Unmarshal([]byte(a.want(200, "GET", "/api/items", "")), &all)
 	if w := a.do("PUT", fmt.Sprintf("/api/items/%d/image", all[len(all)-1].ID), "image/png", m); w.Code != 404 {
 		t.Errorf("an example got another photo: %d", w.Code)
+	}
+}
+
+// A login that checked the old password just before it was changed must not
+// outlive the change. The open transaction holds that moment still.
+func TestALoginDuringAPasswordChange(t *testing.T) {
+	var db *pgxpool.Pool
+	as := setup(t, func(d *Deps) { db = d.DB.(*pgxpool.Pool) })
+	as("a@example.com")
+	tx, err := db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `UPDATE users SET password_hash = 'another'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `DELETE FROM sessions`); err != nil {
+		t.Fatal(err)
+	}
+	answer := make(chan int, 1)
+	go func() {
+		answer <- as("").do("POST", "/api/auth/login", "", []byte(`{"email":"a@example.com","password":"kata-sandi-tes"}`)).Code
+	}()
+	// Commit once the login waits for the change, or has finished without waiting.
+	for range 200 {
+		var waiting bool
+		if err := db.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting || len(answer) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-answer; got != 401 {
+		t.Errorf("logged in with the old password: %d", got)
+	}
+	var n int
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM sessions`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d logins left, err %v", n, err)
 	}
 }
 
@@ -585,6 +631,30 @@ func TestTryOn_PhotoDeletedMeanwhile(t *testing.T) {
 	c.do("PUT", "/api/body", "image/png", pic())
 	f.hook = func() { c.do("DELETE", "/api/body", "", nil) }
 	c.want(404, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, x))
+}
+
+// The picture shows clothes that are not there any more, so it is not kept.
+func TestTryOn_ClothesChangedMeanwhile(t *testing.T) {
+	for _, method := range []string{"PUT", "DELETE"} {
+		t.Run(method, func(t *testing.T) {
+			f := &fakeAI{}
+			var db *pgxpool.Pool
+			c := setup(t, func(d *Deps) { d.Fitter = f; db = d.DB.(*pgxpool.Pool) })("a@example.com")
+			x := c.add("Kemeja", "atasan")
+			c.do("PUT", "/api/body", "image/png", pic())
+			path := map[string]string{"PUT": fmt.Sprintf("/api/items/%d/image", x), "DELETE": fmt.Sprintf("/api/items/%d", x)}[method]
+			f.hook = func() {
+				if w := c.do(method, path, "image/png", pic()); w.Code >= 300 {
+					t.Errorf("%s: %d %s", method, w.Code, w.Body)
+				}
+			}
+			c.want(404, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, x))
+			var n int
+			if err := db.QueryRow(t.Context(), `SELECT count(*) FROM tryons`).Scan(&n); err != nil || n != 0 {
+				t.Errorf("%d pictures kept, err %v", n, err)
+			}
+		})
+	}
 }
 
 func TestTag_LimitHoldsUnderParallelCalls(t *testing.T) {
