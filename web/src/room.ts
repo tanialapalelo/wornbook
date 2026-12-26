@@ -131,6 +131,11 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     type: 'button', className: 'panah', aria: { label: n < 0 ? t('Minggu sebelumnya', 'Previous week') : t('Minggu berikutnya', 'Next week') }, onclick: () => void goWeek(plus(wanted, 7 * n)),
   }, icon(n < 0 ? 'left' : 'right'))
   const earlier = step7(-1), later = step7(1), weekLabel = el('b', { aria: { live: 'polite' } })
+  /** Only there while another day is open. */
+  const back = el('button', { type: 'button', id: 'hari-ini', className: 'tautan', onclick: () => {
+    const now = today()
+    room.show(now).then(() => { if (document.activeElement === document.body) document.getElementById(`hari-${weekday(now)}`)?.focus() }, problem)
+  } }, t('Hari ini', 'Today'))
   const when = el('div', { className: 'pekan' }, earlier, weekLabel, later,
     el('button', { type: 'button', className: 'riwayat', onclick: () => openUsual(room) }, t('Atur hari', 'Plan days')),
     el('button', { type: 'button', className: 'riwayat', onclick: () => openDiary(room, done ? (week0 === monday(today()) ? today() : date(0)) : date(day)) }, t('Kalender', 'Calendar')))
@@ -149,11 +154,15 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   const book = el('div', { className: 'buku' }, left, right)
   // On one page the days come first. Moved for real, so Tab and screen readers follow what is seen.
   const onePage = matchMedia('(max-width:860px) and (orientation:portrait)')
+  const roomy = matchMedia('(min-width:1000px) and (min-height:561px)') // else the bar with the weeks is full
   const arrange = () => {
+    if (roomy.matches) later.after(back)
+    else washing.before(back)
     if (onePage.matches) { bar.after(when, days); spread.after(past) } else { right.prepend(when, days); left.append(past) }
   }
   arrange()
   onePage.addEventListener('change', arrange)
+  roomy.addEventListener('change', arrange)
 
   /** One sticker on the right page. Kept, so changing clothes does not load them all again. */
   const made = new WeakMap<Item, HTMLElement>()
@@ -667,6 +676,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     const none = !items.length, focus = document.activeElement?.id
 
     weekLabel.textContent = weekName(week0)
+    back.hidden = none || (!done && date(day) === today())
     arrows()
     const skies = DAYS.map((_, d) => forecast(room.sky, date(d)))
     days.replaceChildren(...DAYS.map((name, d) => {
@@ -781,5 +791,5 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   start()
   void readSky()
   void sendDrafts()
-  return () => { ended = true; removeEventListener('online', sendDrafts); onePage.removeEventListener('change', arrange); document.removeEventListener('visibilitychange', awake); removeEventListener('pageshow', awake) }
+  return () => { ended = true; roomy.removeEventListener('change', arrange); removeEventListener('online', sendDrafts); onePage.removeEventListener('change', arrange); document.removeEventListener('visibilitychange', awake); removeEventListener('pageshow', awake) }
 }

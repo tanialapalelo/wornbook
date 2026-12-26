@@ -110,6 +110,10 @@ nav button>.ikon{display:none}
 .pekan .panah{flex:none}
 .panah+.riwayat{margin-left:auto}
 .riwayat+.riwayat{margin-left:20px}
+#hari-ini,#ke-hari-ini{flex:none;color:var(--tinta);white-space:nowrap}
+.pekan #hari-ini{margin-left:10px}
+.pekan #hari-ini~.riwayat:not(.riwayat+.riwayat){margin-left:auto}
+.diari .bulan #ke-hari-ini{margin-right:6px}
 nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:clamp(124px,28dvh,250px);flex:none;border-top:2px solid #b9858c;border-bottom:1px solid var(--garis)}
 nav button{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:4px 5px 8px;text-align:left}
 nav button+button{border-left:1px solid var(--garis)}
