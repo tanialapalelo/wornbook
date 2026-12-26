@@ -63,6 +63,30 @@ func (d Deps) answerLogin(w http.ResponseWriter, r *http.Request, s auth.Session
 	}
 }
 
+// changePassword answers a wrong current password with 403, not 401: the page
+// takes a 401 as the end of the login.
+func (d Deps) changePassword(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Old string `json:"old"`
+		New string `json:"new"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	s, err := d.Auth.ChangePassword(r.Context(), userID(r), in.Old, in.New)
+	switch {
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		writeError(w, http.StatusForbidden, "wrong_password", "Kata sandi yang sekarang salah.")
+	case errors.Is(err, auth.ErrSamePassword):
+		writeError(w, http.StatusBadRequest, "same_password", "Kata sandi barunya masih sama dengan yang lama.")
+	case err != nil:
+		d.answerLogin(w, r, auth.Session{}, err)
+	default:
+		http.SetCookie(w, newCookie(s.Token, int(auth.SessionLifetime.Seconds())))
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (d Deps) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		if err := d.Auth.Logout(r.Context(), c.Value); err != nil {

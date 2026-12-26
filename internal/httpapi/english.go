@@ -15,12 +15,14 @@ func inLanguage(next http.Handler) http.Handler {
 
 // english has every message a user can see. A test keeps it complete.
 var english = map[string]string{
-	"Terlalu banyak percobaan. Coba lagi 10 menit lagi.":      "Too many tries. Try again in 10 minutes.",
-	"Kode undangan salah.":                                    "That invitation code is wrong.",
-	"Alamat email ini tidak benar.":                           "That is not a valid email address.",
-	"Kata sandi harus 10 sampai 128 karakter.":                "The password needs 10 to 128 characters.",
-	"Email ini sudah punya akun. Masuk saja.":                 "This email already has an account. Log in instead.",
-	"Email atau kata sandi salah.":                            "Wrong email or password.",
+	"Terlalu banyak percobaan. Coba lagi 10 menit lagi.": "Too many tries. Try again in 10 minutes.",
+	"Kode undangan salah.":                               "That invitation code is wrong.",
+	"Alamat email ini tidak benar.":                      "That is not a valid email address.",
+	"Kata sandi harus 10 sampai 128 karakter.":           "The password needs 10 to 128 characters.",
+	"Email ini sudah punya akun. Masuk saja.":            "This email already has an account. Log in instead.",
+	"Email atau kata sandi salah.":                       "Wrong email or password.",
+	"Kata sandi yang sekarang salah.":                    "The current password is wrong.",
+	"Kata sandi barunya masih sama dengan yang lama.":    "The new password is the same as the old one.",
 	"Masuk dulu.":                                             "Log in first.",
 	"Isian tidak bisa dibaca.":                                "The form could not be read.",
 	"Fotonya belum ada.":                                      "The photo is missing.",

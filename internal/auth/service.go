@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -36,6 +37,7 @@ const (
 var (
 	ErrInvalidEmail       = errors.New("invalid email")
 	ErrWeakPassword       = errors.New("password must be 10 to 128 characters")
+	ErrSamePassword       = errors.New("new password equals the old one")
 	ErrWrongCode          = errors.New("wrong sign-up code")
 	ErrEmailTaken         = errors.New("email already has an account")
 	ErrInvalidCredentials = errors.New("wrong email or password")
@@ -62,6 +64,7 @@ type Service struct {
 	byKey   *limiter // email and ip together
 	byEmail *limiter
 	bySign  *limiter
+	byUser  *limiter // password changes
 	// hashing bounds how many passwords are hashed at once: each one takes
 	// 19 MiB, so a burst of logins must queue instead of exhausting memory.
 	hashing chan struct{}
@@ -88,6 +91,7 @@ func New(db *pgxpool.Pool, opts Options) (*Service, error) {
 		byKey:     newLimiter(loginLimitPerKey, loginWindow),
 		byEmail:   newLimiter(loginLimitPerEmail, loginWindow),
 		bySign:    newLimiter(loginLimitPerIP, loginWindow),
+		byUser:    newLimiter(loginLimitPerKey, loginWindow),
 		hashing:   make(chan struct{}, 4),
 		dummyHash: dummy,
 	}, nil
@@ -114,12 +118,10 @@ func (s *Service) SignUp(ctx context.Context, email, password, code, ip string) 
 	if _, err := mail.ParseAddress(email); err != nil || strings.ContainsAny(email, " <>") || !plausible(email) {
 		return Session{}, ErrInvalidEmail
 	}
-	if n := utf8.RuneCountInString(password); n < minPasswordLen || n > maxPasswordLen {
+	if !longEnough(password) {
 		return Session{}, ErrWeakPassword
 	}
-	s.hashing <- struct{}{}
-	hash, err := hashPassword(password)
-	<-s.hashing
+	hash, err := s.hash(password)
 	if err != nil {
 		return Session{}, err
 	}
@@ -165,6 +167,40 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (Sessio
 	return s.startSession(ctx, row.User)
 }
 
+// ChangePassword replaces the password of a logged-in user who knows the
+// current one. Every login of the account ends; the returned one replaces them.
+func (s *Service) ChangePassword(ctx context.Context, userID int64, old, next string) (Session, error) {
+	if !longEnough(next) {
+		return Session{}, ErrWeakPassword
+	}
+	if !s.byUser.allow(strconv.FormatInt(userID, 10), s.now()) {
+		return Session{}, ErrRateLimited
+	}
+	row, err := s.repo.userByID(ctx, userID)
+	if err != nil {
+		return Session{}, err
+	}
+	ok, err := s.check(old, row.passwordHash)
+	if err != nil {
+		return Session{}, fmt.Errorf("verify password: %w", err)
+	}
+	if !ok {
+		return Session{}, ErrInvalidCredentials
+	}
+	if old == next {
+		return Session{}, ErrSamePassword
+	}
+	hash, err := s.hash(next)
+	if err != nil {
+		return Session{}, err
+	}
+	session, err := s.newSession(row.User)
+	if err != nil {
+		return Session{}, err
+	}
+	return session, s.repo.changePassword(ctx, row, hash, hashToken(session.Token), session.Expires)
+}
+
 // Logout ends the session behind token. An unknown token is not an error.
 func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.repo.deleteSession(ctx, hashToken(token))
@@ -176,19 +212,31 @@ func (s *Service) UserForToken(ctx context.Context, token string) (User, error) 
 }
 
 func (s *Service) startSession(ctx context.Context, user User) (Session, error) {
+	session, err := s.newSession(user)
+	if err != nil {
+		return Session{}, err
+	}
+	if err := s.repo.createSession(ctx, hashToken(session.Token), user.ID, session.Expires); err != nil {
+		return Session{}, err
+	}
+	// Best effort: a failed cleanup must not fail the login.
+	_ = s.repo.deleteExpiredSessions(ctx, s.now())
+	return session, nil
+}
+
+// newSession makes a login that is not stored yet.
+func (s *Service) newSession(user User) (Session, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return Session{}, fmt.Errorf("generate session token: %w", err)
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
-	now := s.now()
-	expires := now.Add(SessionLifetime)
-	if err := s.repo.createSession(ctx, hashToken(token), user.ID, expires); err != nil {
-		return Session{}, err
-	}
-	// Best effort: a failed cleanup must not fail the login.
-	_ = s.repo.deleteExpiredSessions(ctx, now)
-	return Session{User: user, Token: token, Expires: expires}, nil
+	return Session{User: user, Token: base64.RawURLEncoding.EncodeToString(raw), Expires: s.now().Add(SessionLifetime)}, nil
+}
+
+func (s *Service) hash(password string) (string, error) {
+	s.hashing <- struct{}{}
+	defer func() { <-s.hashing }()
+	return hashPassword(password)
 }
 
 func (s *Service) check(password, hash string) (bool, error) {
@@ -206,6 +254,11 @@ func sameSecret(a, b string) bool {
 func hashToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
+}
+
+func longEnough(password string) bool {
+	n := utf8.RuneCountInString(password)
+	return n >= minPasswordLen && n <= maxPasswordLen
 }
 
 // plausible refuses what can never be a stored email.

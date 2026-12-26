@@ -9,6 +9,7 @@ import { icon } from './icons'
 import { many, nameOf, occasionWord, setLang, lang, t } from './lang'
 import { openLaundry } from './laundry'
 import { openOccasions, openUsual } from './occasions'
+import { openPassword } from './password'
 import { circle, fly, land, pop, slide, write as pen } from './motion'
 import { collage, picture, sticker } from './page'
 import { ACCESSORIES, DAYS, fill, heading, isComplete, isFull, kindOf, KINDS, label, occasionFor, occasionsOf, putOn, renew, REST, shuffle, SLOTS, slotsOf, slotWith, suits, toOutfit, useCount, type Outfit, type Pins, type Slot } from './rules'
@@ -122,6 +123,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     el('button', { type: 'button', lang: lang === 'en' ? 'id' : 'en', onclick: () => setLang(lang === 'en' ? 'id' : 'en') }, t('English', 'Bahasa Indonesia')), hear,
     diaryLink, el('button', { type: 'button', onclick: () => { menu.hidePopover(); openLaundry(room) } }, t('Cucian', 'Laundry')),
     el('button', { type: 'button', onclick: () => { menu.hidePopover(); openPlace(room) } }, t('Kota untuk cuaca', 'City for the weather')),
+    el('button', { type: 'button', onclick: () => { menu.hidePopover(); openPassword(session.user?.email ?? '', settled) } }, t('Ganti kata sandi', 'Change password')),
     bye)
   const opener = el('button', { type: 'button', className: 'panah', aria: { label: t('Akun dan pengaturan', 'Account and settings') } }, icon('dots'))
   opener.popoverTargetElement = menu
@@ -638,8 +640,11 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     })
   }
 
+  /** Done when nothing is on its way any more. */
+  const settled = () => Promise.all([sendDrafts(), lastWrite, lastPhoto])
+
   async function logout() {
-    await Promise.all([sendDrafts(), lastWrite, lastPhoto]) // what is still on its way belongs to this account
+    await settled() // it belongs to this account
     await api.logout()
     onLogout()
   }
