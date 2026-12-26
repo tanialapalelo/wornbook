@@ -4,7 +4,7 @@ import { ACCESSORIES, fill, isFull, renew, slotWith, kindFrom, heading, isComple
 
 let id = 0
 const item = (type: Kind, more: Partial<Item> = {}): Item =>
-  ({ id: ++id, name: type + id, type, color: '', occasions: ['kantor'], fit: 'muat', sample: false, washing: false, width: 1, height: 1, ...more })
+  ({ id: ++id, name: type + id, type, color: '', occasions: ['kantor'], fit: 'muat', sample: false, washing: false, photo: 0, width: 1, height: 1, ...more })
 const tops = [item('atasan'), item('atasan'), item('atasan')]
 const [skirt, trousers] = [item('bawahan'), item('bawahan')]
 const dress = item('terusan'), coat = item('luaran'), shoes = item('sepatu')

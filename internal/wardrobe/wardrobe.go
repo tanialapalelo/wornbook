@@ -86,6 +86,8 @@ type Item struct {
 	Washing bool `json:"washing"`
 	Width   int  `json:"width"`
 	Height  int  `json:"height"`
+	// Photo counts how often the picture was replaced.
+	Photo int `json:"photo"`
 }
 
 // Service reads and writes wardrobes.
@@ -157,14 +159,14 @@ func cleanFor(name string) (string, error) {
 
 // Items lists a wardrobe, oldest first.
 func (s *Service) Items(ctx context.Context, user int64) ([]Item, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, name, type, color, occasions, fit, sample, washing, width, height
+	rows, err := s.db.Query(ctx, `SELECT id, name, type, color, occasions, fit, sample, washing, width, height, photo
 		FROM items WHERE user_id = $1 ORDER BY id`, user)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
 	}
 	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
 		var i Item
-		err := r.Scan(&i.ID, &i.Name, &i.Type, &i.Color, &i.Occasions, &i.Fit, &i.Sample, &i.Washing, &i.Width, &i.Height)
+		err := r.Scan(&i.ID, &i.Name, &i.Type, &i.Color, &i.Occasions, &i.Fit, &i.Sample, &i.Washing, &i.Width, &i.Height, &i.Photo)
 		return i, err
 	})
 	if err != nil {
@@ -325,6 +327,41 @@ func (s *Service) Update(ctx context.Context, user, id int64, d Details) error {
 	})
 }
 
+// ReplaceImage gives a garment another picture. It stays the same garment, so its
+// outfits stay too; only the try-ons that show the old picture go. Example
+// clothes keep theirs, because they disappear together.
+func (s *Service) ReplaceImage(ctx context.Context, user, id int64, picture []byte) (Item, error) {
+	png, w, h, err := images.Cutout(ctx, picture, itemSide)
+	if err != nil {
+		return Item{}, err
+	}
+	i := Item{ID: id, Width: w, Height: h}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := room(ctx, tx, user, 0); err != nil {
+			return err
+		}
+		err := tx.QueryRow(ctx, `UPDATE items SET image = $3, width = $4, height = $5, photo = photo + 1
+			WHERE id = $2 AND user_id = $1 AND NOT sample
+			RETURNING name, type, color, occasions, fit, washing, photo`, user, id, png, w, h).
+			Scan(&i.Name, &i.Type, &i.Color, &i.Occasions, &i.Fit, &i.Washing, &i.Photo)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return dropTryOns(ctx, tx, user, id)
+	})
+	return i, err
+}
+
+// dropTryOns deletes the pictures that show a garment.
+func dropTryOns(ctx context.Context, tx pgx.Tx, user, id int64) error {
+	_, err := tx.Exec(ctx, `DELETE FROM tryons WHERE user_id = $1 AND $2 = ANY(string_to_array(outfit, ','))`,
+		user, strconv.FormatInt(id, 10))
+	return err
+}
+
 // mayUse checks that new occasions still fit in the account. It locks the
 // user's row, so two requests at once cannot both take the last place.
 func mayUse(ctx context.Context, tx pgx.Tx, user int64, names ...string) error {
@@ -380,8 +417,7 @@ func (s *Service) Delete(ctx context.Context, user, id int64) error {
 			WHERE i.id = $2 AND i.user_id = $1 AND p.item_id = i.id`, user, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM tryons WHERE user_id = $1 AND $2 = ANY(string_to_array(outfit, ','))`,
-			user, strconv.FormatInt(id, 10)); err != nil {
+		if err := dropTryOns(ctx, tx, user, id); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `DELETE FROM items WHERE id = $2 AND user_id = $1`, user, id)

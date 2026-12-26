@@ -198,7 +198,22 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, old, next st
 	if err != nil {
 		return Session{}, err
 	}
-	return session, s.repo.changePassword(ctx, row, hash, hashToken(session.Token), session.Expires)
+	return session, s.repo.changePassword(ctx, row, hash, &session)
+}
+
+// ResetPassword gives an account a new random password and ends its logins. It
+// is only reachable from the command line of the server, never over HTTP.
+func (s *Service) ResetPassword(ctx context.Context, email string) (string, error) {
+	row, err := s.repo.userByEmail(ctx, normalizeEmail(email))
+	if err != nil {
+		return "", err
+	}
+	password := rand.Text()
+	hash, err := s.hash(password)
+	if err != nil {
+		return "", err
+	}
+	return password, s.repo.changePassword(ctx, row, hash, nil)
 }
 
 // Logout ends the session behind token. An unknown token is not an error.

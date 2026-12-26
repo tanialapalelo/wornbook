@@ -75,6 +75,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PUT /api/items/{id}", d.updateItem)
 	mux.HandleFunc("DELETE /api/items/{id}", d.deleteItem)
 	mux.HandleFunc("GET /api/items/{id}/image", d.itemImage)
+	mux.HandleFunc("PUT /api/items/{id}/image", d.replaceImage)
 	mux.HandleFunc("PUT /api/occasions", d.setOccasion)
 	mux.HandleFunc("POST /api/samples", d.addSamples)
 	mux.HandleFunc("DELETE /api/samples", d.removeSamples)
