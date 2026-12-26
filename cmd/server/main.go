@@ -25,6 +25,7 @@ import (
 	"github.com/tanialapalelo/lemari/internal/config"
 	"github.com/tanialapalelo/lemari/internal/database"
 	"github.com/tanialapalelo/lemari/internal/httpapi"
+	"github.com/tanialapalelo/lemari/internal/mail"
 	"github.com/tanialapalelo/lemari/internal/wardrobe"
 	"github.com/tanialapalelo/lemari/internal/weather"
 	"github.com/tanialapalelo/lemari/web"
@@ -67,18 +68,34 @@ func serve(logger *slog.Logger) error {
 	if err := database.Migrate(ctx, pool); err != nil {
 		return err
 	}
-	accounts, err := auth.New(pool, auth.Options{SignupCode: cfg.SignupCode})
+	options := auth.Options{
+		SignupCode: cfg.SignupCode, Open: cfg.SignupOpen, MaxAccounts: cfg.MaxAccounts,
+		MailTotal: cfg.MailTotal, Address: cfg.Address, Log: logger,
+	}
+	if cfg.BrevoKey != "" {
+		options.Mail = mail.New(cfg.BrevoKey, cfg.MailFrom, "", &http.Client{Timeout: 20 * time.Second})
+	}
+	accounts, err := auth.New(pool, options)
 	if err != nil {
 		return err
 	}
 
+	go accounts.Tidy(ctx)
+
+	space := wardrobe.Space{PerUser: int64(cfg.StoragePerUser) << 20, Total: int64(cfg.StorageTotal) << 20, Trusted: cfg.Trusted}
+	if space.Newcomer = space.PerUser; cfg.SignupOpen {
+		space.Newcomer /= 4
+	}
+
 	deps := httpapi.Deps{
 		DB: pool, Static: web.Dist(), Logger: logger, Version: version,
-		Auth: accounts, Wardrobe: wardrobe.New(pool, time.Now),
+		Auth: accounts, Wardrobe: wardrobe.New(pool, time.Now, space),
 		TagLimit:   wardrobe.Limit{PerUser: cfg.TagLimit, Total: cfg.TagTotal},
 		TryOnLimit: wardrobe.Limit{PerUser: cfg.TryOnLimit, Total: cfg.TryOnTotal},
 		TrustProxy: cfg.TrustProxy,
 		CountID:    cfg.CountID,
+		Trusted:    cfg.Trusted,
+		Contact:    cfg.Contact,
 		Weather:    weather.New(&http.Client{Timeout: 8 * time.Second}, "", "", time.Now),
 	}
 	if cfg.AnthropicKey != "" {
@@ -97,7 +114,7 @@ func serve(logger *slog.Logger) error {
 	}
 	failed := make(chan error, 1)
 	go func() {
-		logger.Info("listening", "addr", cfg.Addr, "tag", deps.Tagger != nil, "tryon", deps.Fitter != nil)
+		logger.Info("listening", "addr", cfg.Addr, "tag", deps.Tagger != nil, "tryon", deps.Fitter != nil, "signup", accounts.SignupMode(), "mail", accounts.Mails())
 		failed <- srv.ListenAndServe()
 	}()
 	select {

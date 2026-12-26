@@ -9,7 +9,7 @@
  */
 import type { Kind } from './api'
 
-export type Screen = '/login' | '/signup' | '/day' | '/week' | '/add' | '/wardrobe' | '/piece' | '/calendar' | '/plan-days' | '/occasions' | '/laundry' | '/weather' | '/try-on' | '/password'
+export type Screen = '/login' | '/signup' | '/day' | '/week' | '/add' | '/wardrobe' | '/piece' | '/calendar' | '/plan-days' | '/occasions' | '/laundry' | '/weather' | '/try-on' | '/password' | '/forgot' | '/choose-password' | '/delete-account' | '/privacy'
 type Speed = 'good' | 'ok' | 'poor'
 type Seconds = 'under 2 s' | '2 to 5 s' | '5 to 15 s' | 'over 15 s'
 
@@ -19,6 +19,8 @@ export interface Events {
   'signed-up': undefined
   'logged-in': undefined
   'password-changed': undefined
+  'link-asked': { for: 'account' | 'password' }
+  'account-deleted': undefined
   'examples-added': undefined
   /** How long the model in the browser took, and whether it found a garment. */
   'background-removed': { found: boolean; time: Seconds }

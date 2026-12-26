@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"strconv"
 	"strings"
@@ -51,6 +52,15 @@ var (
 type Options struct {
 	// SignupCode must be given to create an account. Empty closes sign-up.
 	SignupCode string
+	// Open lets anyone make an account with a link sent by email, until there
+	// are MaxAccounts. It needs Mail.
+	Open        bool
+	MaxAccounts int
+	// Mail sends the links, also for forgotten passwords. nil is off.
+	Mail      Mailer
+	MailTotal int    // emails a day, all accounts together
+	Address   string // of the web app, for the links: https://example.com
+	Log       *slog.Logger
 	// Now is the clock; nil means time.Now. Tests pin it.
 	Now func() time.Time
 }
@@ -64,10 +74,23 @@ type Service struct {
 	byKey   *limiter // email and ip together
 	byEmail *limiter
 	bySign  *limiter
-	byUser  *limiter // password changes
+	byUser  *limiter // password changes and deleting the account
 	// hashing bounds how many passwords are hashed at once: each one takes
 	// 19 MiB, so a burst of logins must queue instead of exhausting memory.
 	hashing chan struct{}
+
+	open        bool
+	maxAccounts int
+	mail        Mailer
+	address     string
+	log         *slog.Logger
+	puzzles     *puzzles
+	linkIP      *limiter
+	linkIPDay   *limiter
+	linkBox     *limiter
+	linkBoxDay  *limiter
+	mails       *limiter // all together, a day
+	newMails    *limiter // the part for new accounts
 	// dummyHash is checked when the email is unknown, so a login takes about
 	// as long whether or not the account exists.
 	dummyHash string
@@ -78,6 +101,10 @@ func New(db *pgxpool.Pool, opts Options) (*Service, error) {
 	now := opts.Now
 	if now == nil {
 		now = time.Now
+	}
+	log := opts.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
 	}
 	dummy, err := hashPassword("not-a-real-password")
 	if err != nil {
@@ -94,6 +121,19 @@ func New(db *pgxpool.Pool, opts Options) (*Service, error) {
 		byUser:    newLimiter(loginLimitPerKey, loginWindow),
 		hashing:   make(chan struct{}, 4),
 		dummyHash: dummy,
+
+		open:        opts.Open,
+		maxAccounts: opts.MaxAccounts,
+		mail:        opts.Mail,
+		address:     strings.TrimRight(opts.Address, "/"),
+		log:         log,
+		puzzles:     newPuzzles(),
+		linkIP:      newLimiter(linkLimitPerIP, linkWindow),
+		linkIPDay:   newLimiter(linkDailyPerIP, 24*time.Hour),
+		linkBox:     newLimiter(linkLimitPerMailbox, linkWindow),
+		linkBoxDay:  newLimiter(linkDailyPerMailbox, 24*time.Hour),
+		newMails:    newLimiter(opts.MailTotal*7/10, 24*time.Hour),
+		mails:       newLimiter(opts.MailTotal, 24*time.Hour),
 	}, nil
 }
 
@@ -111,7 +151,8 @@ func (s *Service) SignUp(ctx context.Context, email, password, code, ip string) 
 	if !s.bySign.allow(ip, s.now()) {
 		return Session{}, ErrRateLimited
 	}
-	if s.code == "" || !sameSecret(code, s.code) {
+	// With open sign-up only a confirmed email makes an account.
+	if s.open || s.code == "" || !sameSecret(code, s.code) {
 		return Session{}, ErrWrongCode
 	}
 	email = normalizeEmail(email)
@@ -173,7 +214,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, old, next st
 	if !longEnough(next) {
 		return Session{}, ErrWeakPassword
 	}
-	if !s.byUser.allow(strconv.FormatInt(userID, 10), s.now()) {
+	if !s.byUser.allow(idKey(userID), s.now()) {
 		return Session{}, ErrRateLimited
 	}
 	row, err := s.repo.userByID(ctx, userID)
@@ -216,6 +257,21 @@ func (s *Service) ResetPassword(ctx context.Context, email string) (string, erro
 	return password, s.repo.changePassword(ctx, row, hash, nil)
 }
 
+// Tidy removes expired logins and links now and then, until ctx ends. An address
+// that asked for a link and never used it must not stay here.
+func (s *Service) Tidy(ctx context.Context) {
+	for {
+		if err := s.repo.deleteExpired(ctx, s.now()); err != nil && ctx.Err() == nil {
+			s.log.Error("tidying failed", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
+}
+
 // Logout ends the session behind token. An unknown token is not an error.
 func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.repo.deleteSession(ctx, hashToken(token))
@@ -235,18 +291,28 @@ func (s *Service) startSession(ctx context.Context, user userRow) (Session, erro
 		return Session{}, err
 	}
 	// Best effort: a failed cleanup must not fail the login.
-	_ = s.repo.deleteExpiredSessions(ctx, s.now())
+	_ = s.repo.deleteExpired(ctx, s.now())
 	return session, nil
 }
 
 // newSession makes a login that is not stored yet.
 func (s *Service) newSession(user User) (Session, error) {
+	token, err := newToken()
+	if err != nil {
+		return Session{}, err
+	}
+	return Session{User: user, Token: token, Expires: s.now().Add(SessionLifetime)}, nil
+}
+
+func newToken() (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return Session{}, fmt.Errorf("generate session token: %w", err)
+		return "", fmt.Errorf("generate token: %w", err)
 	}
-	return Session{User: user, Token: base64.RawURLEncoding.EncodeToString(raw), Expires: s.now().Add(SessionLifetime)}, nil
+	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
+
+func idKey(id int64) string { return strconv.FormatInt(id, 10) }
 
 func (s *Service) hash(password string) (string, error) {
 	s.hashing <- struct{}{}

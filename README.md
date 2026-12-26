@@ -31,6 +31,9 @@ Go module and the local database still use that name.
   Gemini. Needs an API key and costs a few cents per picture.
 - **Automatic details** (optional): Claude names and sorts new clothes.
 
+- **Accounts**: with a code from you, or open to everyone with a confirmed email.
+  Deleting an account deletes everything in it.
+
 ## Run it
 
 ```sh
@@ -66,6 +69,7 @@ Turn on the commit check once: `git config core.hooksPath .githooks`.
 | `web/src/cut.worker.ts`, `mask.ts` | Background removal |
 
 [docs/deploy.md](docs/deploy.md) covers settings, deployment and backup.
+[SECURITY.md](SECURITY.md) says how to report a problem.
 [THIRD_PARTY.md](THIRD_PARTY.md) credits the model and the sample photos.
 
 ## Privacy
@@ -79,6 +83,9 @@ Deleting it deletes every try-on made from it.
 Photos and notes in the diary are stored in your account and go nowhere else.
 For the weather the server sends the name and rounded position of the city you
 chose to Open-Meteo, never your account or your own location.
+
+With open sign-up, your email address goes to Brevo when you ask for a link to
+choose a password. The app has a privacy page with all of this.
 
 Whoever runs the server can count visits in their own Umami, without cookies:
 which screens and features are used, and how fast they are. Names, photos,

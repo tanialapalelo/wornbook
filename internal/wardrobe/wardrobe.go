@@ -28,7 +28,6 @@ const (
 	// MaxOutfit is one of each kind, a second bag and four pieces of jewellery.
 	// With the photo of the user that is as many pictures as Gemini takes.
 	MaxOutfit = 13
-	maxBytes  = 400 << 20 // of pictures per account
 
 	itemSide = 1100
 	bodySide = 1280
@@ -60,6 +59,7 @@ var (
 	ErrNotFound = errors.New("not found")
 	ErrFull     = errors.New("the wardrobe is full")
 	ErrLimit    = errors.New("daily limit reached")
+	ErrNoSpace  = errors.New("no space left for any account")
 	ErrPlanned  = errors.New("the date already has an outfit")
 	ErrChanged  = errors.New("the note was changed elsewhere")
 )
@@ -92,12 +92,57 @@ type Item struct {
 
 // Service reads and writes wardrobes.
 type Service struct {
-	db  *pgxpool.Pool
-	now func() time.Time
+	db    *pgxpool.Pool
+	now   func() time.Time
+	space Space
+}
+
+// Space is how many bytes of pictures there may be.
+type Space struct {
+	PerUser  int64
+	Newcomer int64 // the same during the first week
+	Total    int64 // all accounts together, so strangers cannot fill the disk
+	// Trusted emails, or "*" for everyone, are only bound by PerUser: strangers
+	// must not be able to lock them out.
+	Trusted map[string]bool
 }
 
 // New builds the service on a Postgres pool.
-func New(db *pgxpool.Pool, now func() time.Time) *Service { return &Service{db: db, now: now} }
+func New(db *pgxpool.Pool, now func() time.Time, space Space) *Service {
+	return &Service{db: db, now: now, space: space}
+}
+
+// HasSpace fails when the account, or the whole server, may not store another
+// picture. One that starts below the limit may pass it; the next one is refused.
+func (s *Service) HasSpace(ctx context.Context, user int64) error { return s.hasSpace(ctx, s.db, user) }
+
+func (s *Service) hasSpace(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, user int64) error {
+	var mine, all int64
+	var email string
+	var fresh bool
+	// octet_length reads the size only, not the picture.
+	err := db.QueryRow(ctx, `SELECT (SELECT email FROM users WHERE id = $1), (SELECT created_at > now() - interval '7 days' FROM users WHERE id = $1),
+		coalesce(sum(size) FILTER (WHERE user_id = $1), 0)::bigint, coalesce(sum(size), 0)::bigint FROM (
+		SELECT user_id, octet_length(image) AS size FROM items
+		UNION ALL SELECT user_id, octet_length(photo) FROM day_notes
+		UNION ALL SELECT user_id, octet_length(image) FROM body_photos
+		UNION ALL SELECT user_id, octet_length(image) FROM tryons) pictures`, user).Scan(&email, &fresh, &mine, &all)
+	trusted, most := s.space.Trusted["*"] || s.space.Trusted[email], s.space.PerUser
+	if fresh && !trusted {
+		most = s.space.Newcomer
+	}
+	switch {
+	case err != nil:
+		return fmt.Errorf("measure pictures: %w", err)
+	case mine >= most:
+		return ErrFull
+	case all >= s.space.Total && !trusted:
+		return ErrNoSpace
+	}
+	return nil
+}
 
 func (d *Details) clean() error {
 	d.Name, d.Color = strings.TrimSpace(d.Name), strings.TrimSpace(d.Color)
@@ -186,7 +231,7 @@ func (s *Service) Add(ctx context.Context, user int64, d Details, picture []byte
 	}
 	var out Item
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := room(ctx, tx, user, 1); err != nil {
+		if err := s.room(ctx, tx, user, 1); err != nil {
 			return err
 		}
 		if err := mayUse(ctx, tx, user, d.Occasions...); err != nil {
@@ -237,7 +282,7 @@ func (s *Service) AddSamples(ctx context.Context, user int64, forMen bool) error
 		return err
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := room(ctx, tx, user, len(all)); err != nil {
+		if err := s.room(ctx, tx, user, len(all)); err != nil {
 			return err
 		}
 		var have bool
@@ -283,22 +328,19 @@ func lock(ctx context.Context, tx pgx.Tx, user int64) error {
 }
 
 // room locks the user's row, so two uploads at once cannot both take the last
-// place, and checks that n more items fit. A single
-// picture may still pass the byte limit; the next one does not.
-func room(ctx context.Context, tx pgx.Tx, user int64, n int) error {
+// place, and checks that n more items fit.
+func (s *Service) room(ctx context.Context, tx pgx.Tx, user int64, n int) error {
 	if err := lock(ctx, tx, user); err != nil {
 		return err
 	}
 	var have int
-	var bytes int64
-	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(sum(octet_length(image)), 0) FROM items WHERE user_id = $1`,
-		user).Scan(&have, &bytes); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM items WHERE user_id = $1`, user).Scan(&have); err != nil {
 		return err
 	}
-	if have+n > MaxItems || bytes >= maxBytes {
+	if have+n > MaxItems {
 		return ErrFull
 	}
-	return nil
+	return s.hasSpace(ctx, tx, user)
 }
 
 func insert(ctx context.Context, tx pgx.Tx, user int64, d Details, sample bool, png []byte, w, h int) (Item, error) {
@@ -337,7 +379,7 @@ func (s *Service) ReplaceImage(ctx context.Context, user, id int64, picture []by
 	}
 	i := Item{ID: id, Width: w, Height: h}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := room(ctx, tx, user, 0); err != nil {
+		if err := s.room(ctx, tx, user, 0); err != nil {
 			return err
 		}
 		err := tx.QueryRow(ctx, `UPDATE items SET image = $3, width = $4, height = $5, photo = photo + 1
@@ -620,6 +662,9 @@ func (s *Service) SetBody(ctx context.Context, user int64, photo []byte) error {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM body_photos WHERE user_id = $1`, user); err != nil {
+			return err
+		}
+		if err := s.hasSpace(ctx, tx, user); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO body_photos (user_id, image) VALUES ($1, $2)`, user, jpg)

@@ -10,6 +10,12 @@ HTTP works on `localhost` only.
 |---|---|---|
 | `DATABASE_URL` | yes | Postgres address. The production compose file builds it from `DB_PASSWORD`. |
 | `SIGNUP_CODE` | for new accounts | At least 12 characters. Everyone who signs up needs it. Empty closes sign-up; existing accounts keep working. |
+| `SIGNUP_OPEN` | no | `true` lets anyone with an email make an account, see below. Not together with `SIGNUP_CODE`. |
+| `BREVO_API_KEY`, `MAIL_FROM`, `PUBLIC_URL` | for open sign-up | Emails with a link to choose a password, through [Brevo](https://www.brevo.com). `MAIL_FROM` is a sender verified there, `PUBLIC_URL` the address of the app. They also turn on "Forgot your password?". |
+| `CONTACT_EMAIL` | for open sign-up | Shown on the privacy page, to everybody. |
+| `MAIL_DAILY_TOTAL`, `MAX_ACCOUNTS` | no | Default 100 emails a day and 200 accounts. |
+| `STORAGE_PER_ACCOUNT_MB`, `STORAGE_TOTAL_MB` | no | Room for pictures. Default 200 and 5000; with open sign-up an account has a quarter in its first week. Keep the total well below the free disk: backups need room too. |
+| `TRUSTED_EMAILS` | with an AI key | Your own email and those of people you trust, separated by commas; `*` is everyone. Only they may use the paid AI features, and they can still add photos when `STORAGE_TOTAL_MB` is used up by others. |
 | `TRUST_PROXY` | behind a proxy | `true` reads the visitor's address from the proxy's `X-Forwarded-For`, for rate limits. Only set it when the app cannot be reached around the proxy. |
 | `ANTHROPIC_API_KEY` | no | Turns on automatic names and details for new clothes. |
 | `TAG_MODEL`, `TAG_DAILY_LIMIT` | no | Default `claude-sonnet-5-6`, 100 a day per account. |
@@ -70,6 +76,32 @@ forecast stays away and the rest works.
 5. Open the site, make your account, then empty `SIGNUP_CODE` and run the
    command from step 3 again if nobody else should join.
 
+## Open to everyone
+
+With `SIGNUP_OPEN=true` strangers can store photos on your server. Before that:
+
+1. Set the settings above. The server does not start when one is missing.
+2. Read the privacy page in the app (`/privacy`). It describes what the app
+   does; what you do with backups and logs is yours to add. It is not legal
+   advice.
+3. Make sure the backup works, and that old backups are deleted after a while:
+   the privacy page promises that.
+4. Behind Cloudflare, turn on Bot Fight Mode, or add a rate limit for
+   `/api/auth/`.
+
+Someone signs up with their email only. The link in the email leads to the page
+where they choose a password, so nobody can make an account with an address that
+is not theirs. Each mailbox has one account: `me+1@` is the same as `me@`.
+Before an email is sent, the browser solves a small puzzle, which
+costs a bot time and needs no captcha.
+
+To close sign-up again, set `SIGNUP_OPEN=false` and restart. To remove an account
+somebody else misuses:
+
+```sh
+docker compose -f docker-compose.prod.yml exec db psql -U wornbook -d wornbook -c "DELETE FROM users WHERE email = 'name@example.com'"
+```
+
 ## Counting visits
 
 Optional, with a [Umami](https://umami.is) of your own. The page sends its
@@ -111,7 +143,8 @@ again.
 
 ## A forgotten password
 
-There is no email reset. Someone with access to the server can make a new one:
+With `BREVO_API_KEY` set, people do this themselves with "Forgot your
+password?". Without it, someone with access to the server can make a new one:
 
 ```sh
 docker compose -f docker-compose.prod.yml exec app /server -reset-password you@example.com

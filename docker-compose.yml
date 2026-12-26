@@ -27,6 +27,7 @@ services:
     environment:
       DATABASE_URL: postgres://lemari:lemari-dev@db:5432/lemari?sslmode=disable
       SIGNUP_CODE: ${SIGNUP_CODE:-lemari-di-laptop}
+      TRUSTED_EMAILS: ${TRUSTED_EMAILS:-*}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}

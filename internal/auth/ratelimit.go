@@ -24,6 +24,14 @@ func newLimiter(limit int, w time.Duration) *limiter {
 	return &limiter{limit: limit, window: w, entries: map[string]*window{}}
 }
 
+// over reports whether the limit for key is reached, without counting.
+func (l *limiter) over(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.entries[key]
+	return ok && now.Sub(w.start) < l.window && w.count >= l.limit
+}
+
 // allow records one attempt for key and reports whether it is within the limit.
 func (l *limiter) allow(key string, now time.Time) bool {
 	l.mu.Lock()

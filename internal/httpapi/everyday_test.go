@@ -118,7 +118,7 @@ func TestNotesAndPhotos(t *testing.T) {
 }
 
 func TestAsks(t *testing.T) {
-	a := &asks{}
+	a := &asks{most: maxAsks}
 	for range maxAsks {
 		if !a.allow(1) {
 			t.Fatal("stopped too early")

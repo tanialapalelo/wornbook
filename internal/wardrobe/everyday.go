@@ -19,7 +19,6 @@ const (
 	maxFavourites = 200
 	maxNote       = 500
 	maxPlace      = 80
-	maxDayPhotos  = 400 << 20 // bytes per account
 )
 
 // SetWashing puts garments in the wash, or takes them out again.
@@ -158,13 +157,10 @@ func (s *Service) SetDayPhoto(ctx context.Context, user int64, day time.Time, ph
 		if err := lock(ctx, tx, user); err != nil {
 			return err
 		}
-		var have int64
-		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(octet_length(photo)), 0) FROM day_notes WHERE user_id = $1 AND day <> $2`,
-			user, day).Scan(&have); err != nil {
-			return err
-		}
-		if have+int64(len(jpg)) > maxDayPhotos {
+		if err := s.hasSpace(ctx, tx, user); errors.Is(err, ErrFull) {
 			return InvalidError("tempat untuk foto harian sudah penuh")
+		} else if err != nil {
+			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO day_notes (user_id, day, photo) VALUES ($1, $2, $3)
 			ON CONFLICT (user_id, day) DO UPDATE SET photo = excluded.photo`, user, day, jpg)

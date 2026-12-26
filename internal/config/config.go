@@ -5,9 +5,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 const minSignupCode = 12
@@ -18,6 +20,22 @@ type Config struct {
 	DatabaseURL string
 	// SignupCode is needed to create an account; empty closes sign-up.
 	SignupCode string
+	// SignupOpen lets anyone with an email make an account, up to MaxAccounts.
+	SignupOpen  bool
+	MaxAccounts int
+	// Emails with a link to choose a password; off without a key.
+	BrevoKey  string
+	MailFrom  string
+	MailTotal int    // a day, all accounts together
+	Address   string // of the web app
+	Contact   string // shown on the privacy page
+	// Megabytes of pictures.
+	StoragePerUser int
+	StorageTotal   int
+	// Trusted has the emails that may use the paid features and are not bound by
+	// StorageTotal; "*" is everyone.
+	Trusted map[string]bool
+
 	// TrustProxy reads the client address from X-Forwarded-For.
 	TrustProxy bool
 
@@ -56,6 +74,26 @@ func FromEnv() (Config, error) {
 		TryOnModel:   getenv("TRYON_MODEL", "gemini-nano-banana-3"),
 		CountID:      os.Getenv("UMAMI_WEBSITE_ID"),
 	}
+	c.SignupOpen = os.Getenv("SIGNUP_OPEN") == "true"
+	c.BrevoKey = os.Getenv("BREVO_API_KEY")
+	c.MailFrom = os.Getenv("MAIL_FROM")
+	c.Address = os.Getenv("PUBLIC_URL")
+	c.Contact = os.Getenv("CONTACT_EMAIL")
+	c.Trusted = map[string]bool{}
+	for _, email := range strings.Split(os.Getenv("TRUSTED_EMAILS"), ",") {
+		if email = strings.ToLower(strings.TrimSpace(email)); email != "" {
+			c.Trusted[email] = true
+		}
+	}
+	if len(c.Trusted) == 0 && (c.AnthropicKey != "" || c.GeminiKey != "") {
+		return Config{}, errors.New("an AI key needs TRUSTED_EMAILS: who may spend your money, or * for everyone")
+	}
+	if c.SignupOpen && c.SignupCode != "" {
+		return Config{}, errors.New("SIGNUP_OPEN and SIGNUP_CODE cannot be used together")
+	}
+	if err := c.checkMail(); err != nil {
+		return Config{}, err
+	}
 	if c.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
 	}
@@ -72,6 +110,8 @@ func FromEnv() (Config, error) {
 	}{
 		{&c.TagLimit, "TAG_DAILY_LIMIT", 100}, {&c.TagTotal, "TAG_DAILY_TOTAL", 300},
 		{&c.TryOnLimit, "TRYON_DAILY_LIMIT", 10}, {&c.TryOnTotal, "TRYON_DAILY_TOTAL", 30},
+		{&c.MaxAccounts, "MAX_ACCOUNTS", 200}, {&c.MailTotal, "MAIL_DAILY_TOTAL", 100},
+		{&c.StoragePerUser, "STORAGE_PER_ACCOUNT_MB", 200}, {&c.StorageTotal, "STORAGE_TOTAL_MB", 5000},
 	} {
 		var err error
 		if *n.to, err = count(n.key, n.fallback); err != nil {
@@ -79,6 +119,25 @@ func FromEnv() (Config, error) {
 		}
 	}
 	return c, nil
+}
+
+// checkMail refuses a start with half of the settings: a sign-up page that
+// never sends an email is worse than none.
+func (c Config) checkMail() error {
+	if c.SignupOpen && (c.BrevoKey == "" || c.Contact == "") {
+		return errors.New("SIGNUP_OPEN needs BREVO_API_KEY and CONTACT_EMAIL")
+	}
+	if c.BrevoKey == "" {
+		return nil
+	}
+	if c.MailFrom == "" {
+		return errors.New("BREVO_API_KEY needs MAIL_FROM, a sender that is verified at Brevo")
+	}
+	u, err := url.Parse(c.Address)
+	if err != nil || u.Host == "" || strings.Trim(u.Path, "/") != "" || (u.Scheme != "https" && u.Hostname() != "localhost") {
+		return errors.New("BREVO_API_KEY needs PUBLIC_URL, such as https://wornbook.example.com")
+	}
+	return nil
 }
 
 func count(key string, fallback int) (int, error) {

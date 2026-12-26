@@ -1,3 +1,4 @@
+import { openDelete } from './account'
 import { api, ApiError, photoURL, type Favourite, type Item, type Kind, type Note, type Occasion, type Place, type Purpose, type Saved, type Session, type Sky } from './api'
 import { openAdd } from './add'
 import { openCloset } from './closet'
@@ -11,6 +12,7 @@ import { many, nameOf, occasionWord, setLang, lang, t } from './lang'
 import { openLaundry } from './laundry'
 import { openOccasions, openUsual } from './occasions'
 import { openPassword } from './password'
+import { openPrivacy } from './privacy'
 import { circle, fly, land, pop, slide, write as pen } from './motion'
 import { collage, picture, sticker } from './page'
 import { ACCESSORIES, DAYS, fill, heading, isComplete, isFull, kindOf, KINDS, label, occasionFor, occasionsOf, putOn, renew, REST, shuffle, SLOTS, slotsOf, slotWith, suits, toOutfit, useCount, type Outfit, type Pins, type Slot } from './rules'
@@ -128,6 +130,8 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     diaryLink, el('button', { type: 'button', onclick: () => { menu.hidePopover(); openLaundry(room) } }, t('Cucian', 'Laundry')),
     el('button', { type: 'button', onclick: () => { menu.hidePopover(); openPlace(room) } }, t('Kota untuk cuaca', 'City for the weather')),
     el('button', { type: 'button', onclick: () => { menu.hidePopover(); openPassword(session.user?.email ?? '', settled) } }, t('Ganti kata sandi', 'Change password')),
+    el('button', { type: 'button', onclick: () => { menu.hidePopover(); openPrivacy(session) } }, t('Privasi', 'Privacy')),
+    el('button', { type: 'button', onclick: () => { menu.hidePopover(); openDelete(session.user?.email ?? '', settled, onLogout) } }, t('Hapus akun', 'Delete account')),
     bye)
   const opener = el('button', { type: 'button', className: 'panah', aria: { label: t('Akun dan pengaturan', 'Account and settings') } }, icon('dots'))
   opener.popoverTargetElement = menu
