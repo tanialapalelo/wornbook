@@ -58,6 +58,7 @@ var (
 	ErrFull     = errors.New("the wardrobe is full")
 	ErrLimit    = errors.New("daily limit reached")
 	ErrPlanned  = errors.New("the date already has an outfit")
+	ErrChanged  = errors.New("the note was changed elsewhere")
 )
 
 // InvalidError is a problem with what the user filled in.
@@ -78,9 +79,10 @@ type Details struct {
 type Item struct {
 	ID int64 `json:"id"`
 	Details
-	Sample bool `json:"sample"`
-	Width  int  `json:"width"`
-	Height int  `json:"height"`
+	Sample  bool `json:"sample"`
+	Washing bool `json:"washing"`
+	Width   int  `json:"width"`
+	Height  int  `json:"height"`
 }
 
 // Service reads and writes wardrobes.
@@ -152,14 +154,14 @@ func cleanFor(name string) (string, error) {
 
 // Items lists a wardrobe, oldest first.
 func (s *Service) Items(ctx context.Context, user int64) ([]Item, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, name, type, color, occasions, fit, sample, width, height
+	rows, err := s.db.Query(ctx, `SELECT id, name, type, color, occasions, fit, sample, washing, width, height
 		FROM items WHERE user_id = $1 ORDER BY id`, user)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
 	}
 	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
 		var i Item
-		err := r.Scan(&i.ID, &i.Name, &i.Type, &i.Color, &i.Occasions, &i.Fit, &i.Sample, &i.Width, &i.Height)
+		err := r.Scan(&i.ID, &i.Name, &i.Type, &i.Color, &i.Occasions, &i.Fit, &i.Sample, &i.Washing, &i.Width, &i.Height)
 		return i, err
 	})
 	if err != nil {
@@ -389,11 +391,12 @@ type Outfit struct {
 	Occasion *string `json:"occasion"`
 }
 
-// History is the outfits of some dates, and the first date there is any.
+// History is the outfits and notes of some dates, and the first date there is any.
 type History struct {
 	First string   `json:"first"` // empty when nothing was ever saved
 	Days  []Outfit `json:"days"`
 	Usual []string `json:"usual"` // what each weekday is for, Monday first
+	Notes []Note   `json:"notes"`
 }
 
 // Outfits lists the saved outfits from one date up to and including another.
@@ -403,7 +406,7 @@ func (s *Service) Outfits(ctx context.Context, user int64, from, to time.Time) (
 		return h, InvalidError("rentang tanggal paling panjang dua bulan")
 	}
 	if err := s.db.QueryRow(ctx, `SELECT usual_week,
-			(SELECT coalesce(to_char(min(day), 'YYYY-MM-DD'), '') FROM outfit_pieces WHERE user_id = $1)
+			coalesce(to_char(least((SELECT min(day) FROM outfit_pieces WHERE user_id = $1), (SELECT min(day) FROM day_notes WHERE user_id = $1)), 'YYYY-MM-DD'), '')
 		FROM users WHERE id = $1`, user).Scan(&h.Usual, &h.First); err != nil {
 		return h, fmt.Errorf("read first outfit: %w", err)
 	}
@@ -422,6 +425,9 @@ func (s *Service) Outfits(ctx context.Context, user int64, from, to time.Time) (
 		o = Outfit{}
 		return nil
 	})
+	if err == nil {
+		h.Notes, err = s.notes(ctx, user, from, to)
+	}
 	return h, err
 }
 
@@ -467,11 +473,16 @@ func (s *Service) Plan(ctx context.Context, user int64, day time.Time, ids []int
 			SELECT DISTINCT $1::bigint, $2::date, unnest($3::bigint[])`, user, day, ids)
 		return err
 	})
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23503" { // foreign key: not this user's item
+	if notTheirs(err) {
 		return ErrNotFound
 	}
 	return err
+}
+
+// notTheirs recognises the foreign key that keeps other people's clothes out.
+func notTheirs(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23503"
 }
 
 // SetDay says what a date without an outfit is for; nil lets it follow the

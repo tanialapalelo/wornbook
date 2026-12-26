@@ -1,5 +1,5 @@
 import './style.css'
-import { api, whenExpired, type Session } from './api'
+import { api, newVisit, whenExpired, type Session } from './api'
 import { busy, el, problem } from './dom'
 import { lang, setLang, t } from './lang'
 import { openRoom } from './room'
@@ -15,6 +15,7 @@ document.documentElement.lang = lang
 function enter(s: Session) {
   leave()
   leave = () => {}
+  newVisit()
   for (const d of document.querySelectorAll('dialog')) d.close()
   app.replaceChildren()
   if (!s.user) return welcome()

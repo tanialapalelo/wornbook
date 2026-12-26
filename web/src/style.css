@@ -67,7 +67,13 @@ small{font-size:14px;color:var(--teks2)}
 #menu{inset:auto;position:absolute;margin:0;right:calc(50% + 28px);top:78px;width:230px;padding:12px 16px 8px;border:0;border-radius:4px;background:var(--kertas);color:var(--teks);box-shadow:0 1px 3px rgb(74 36 50/.4),0 8px 24px rgb(74 36 50/.22)}
 #menu p{font-size:14px;overflow-wrap:anywhere;padding-bottom:8px;border-bottom:1px solid var(--garis)}
 #menu button{display:block;width:100%;min-height:44px;padding:0;text-align:left}
-.cetak{font-size:14px;margin:8px 0 10px}
+.cetak{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;font-size:14px;color:var(--teks2);min-height:44px;flex:none}
+.cetak button{display:flex;align-items:center;gap:6px;min-height:44px;padding:0;color:inherit}
+.cetak #cucian{margin-left:auto;text-decoration:underline;text-decoration-color:var(--garis);text-underline-offset:5px}
+.atas{display:flex;align-items:flex-start;gap:12px;flex:none}
+.atas .panah{flex:none;color:var(--tinta)}
+#favorit[aria-pressed=true] .ikon{fill:currentColor}
+#favorit .ikon{width:22px;height:22px}
 .bidang{flex:1 0 260px;min-height:0;container-type:size;display:grid;place-items:center;margin-top:16px}
 .tempelan{position:relative;width:min(100cqw,100cqh);aspect-ratio:1;container-type:inline-size}
 .lekat{position:absolute;padding:0}
@@ -89,9 +95,15 @@ small{font-size:14px;color:var(--teks2)}
 .sebut.samping::before{width:1.5em;height:.75em;background-image:url(./pena/kiri.svg);margin-left:-.3em}
 .sebut.bawah::before{width:1em;height:1.1em;margin-left:1.4em;background-image:url(./pena/atas.svg)}
 .mulai{align-self:start;justify-self:start;display:grid;gap:20px;font-size:17px}
-.catatan{display:grid;justify-items:start}
+.catatan{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin-top:8px;flex:none}
+.catatan>p{flex:1 0 100%;order:-1}
+#catat{flex:1 0 150px;min-width:0;display:flex;align-items:center;gap:12px;min-height:44px;padding:0;text-align:left;font-size:25px}
+#catat small{flex:none;font-family:Lora,serif;font-size:13px;color:var(--teks2)}
+#catat span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 4px 0 2px}
+#catat img{width:44px;height:44px;object-fit:cover;border:3px solid #fff;box-shadow:0 1px 3px rgb(90 30 45/.4)}
 .kosong .kanan>*{visibility:hidden}
 nav button>.ikon{display:none}
+.kosong .cetak{visibility:hidden}
 
 .pekan{display:flex;align-items:center;margin-left:-10px}
 .pekan b{flex:0 1 116px;text-align:center;line-height:1.15}
@@ -102,6 +114,7 @@ nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:clamp(124p
 nav button{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:4px 5px 8px;text-align:left}
 nav button+button{border-left:1px solid var(--garis)}
 nav button>span:first-child{display:flex;align-items:baseline;gap:3px;padding:4px 10px;margin-left:-7px;font-size:13px;color:var(--teks2)}
+nav button>span>.ikon{width:14px;height:14px;align-self:center;margin-left:4px}
 nav b{font-size:18px;color:var(--teks);line-height:1.2}
 nav [aria-current=true]>span:first-child{background:url(./pena/lingkar.svg) 0 0/100% 100% no-repeat}
 .susunan{position:relative;display:block;aspect-ratio:1/1.7}
@@ -116,7 +129,7 @@ nav .susunan{flex:1;min-height:0;max-width:100%;align-self:center}
 .urus select{min-height:44px;padding:0}
 .jenis,.acara{display:flex;overflow-x:auto;scrollbar-width:none;flex:none}
 .acara{flex:0 1 auto;min-width:0}
-.jenis{gap:18px}
+.jenis{gap:14px}
 .jenis button,.acara button{min-height:44px;padding:0;white-space:nowrap;color:var(--teks2)}
 .jenis [aria-pressed=true]{color:var(--teks);font-weight:500;background:url(./pena/garis.svg) 0 calc(100% - 4px)/100% 8px no-repeat}
 .acara button{padding:0 12px}
@@ -126,6 +139,10 @@ nav .susunan{flex:1;min-height:0;max-width:100%;align-self:center}
 .baki img{width:100%;height:100%;object-fit:contain;display:block}
 .baki>button:nth-child(3n+1) img{rotate:-3deg}
 .baki>button:nth-child(4n+2) img{rotate:2deg}
+.lagi-pakai>button{position:relative}
+.lagi-pakai .susunan{height:100%;margin:0 auto}
+.absen .susunan{opacity:.45}
+.absen small{position:absolute;inset:auto 0 4px;text-align:center;color:var(--teks)}
 .baki>p,.baki>.tautan{grid-column:1/-1}
 .baki:has(>p){grid-auto-rows:auto}
 .kaki{display:flex;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--garis)}
@@ -220,16 +237,55 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
 @media(min-width:861px) and (min-height:561px){body>.pesan{left:25%;max-width:min(44vw,52ch)}}
 
 /* riwayat */
-.bulan{display:flex;align-items:center;gap:4px;margin-left:-12px}
-.bulan h2{margin:0;font-size:19px;font-weight:500;min-width:168px;text-align:center}
-.kalender{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;overflow:hidden;border-top:2px solid #b9858c}
-.kalender li{margin-left:-1px;border:solid var(--garis);border-width:0 0 1px 1px}
-.kalender .hari{font-size:14px;color:var(--teks2);padding:6px 8px;border-bottom:0}
-.kalender button{width:100%;height:100%;min-height:64px;padding:8px;display:flex;flex-direction:column;gap:4px;text-align:left}
-.kalender span:first-child{font-size:17px;font-weight:500;align-self:start;padding:2px 10px;margin-left:-6px}
-.kalender [aria-current]>span:first-child{background:url(./pena/lingkar.svg) 0 0/100% 100% no-repeat}
-.kalender .susunan{height:auto;width:min(100%,72px);margin:0 auto}
-.kalender small{font-size:12px;line-height:1.25;color:var(--teks)}
+.diari .bulan{display:flex;align-items:center;gap:4px}
+.diari .bulan .judul{margin-right:auto}
+.diari .kiri{overflow:hidden auto}
+.hari{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));font-size:13px;color:var(--teks2);padding:14px 0 4px}
+.kalender{flex:1;min-height:0;list-style:none;margin:0 -6px;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(84px,1fr)}
+.hari span{padding-left:4px}
+.kalender li{min-width:0;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.kalender button{position:relative;min-width:0;min-height:0;padding:2px 0 6px;display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr);border-radius:4px}
+.kalender b{position:absolute;left:0;top:0;z-index:1;font-size:15px;line-height:1;padding:7px 9px 6px}
+.kalender b{text-shadow:0 0 3px var(--kertas),0 0 3px var(--kertas),0 0 5px var(--kertas)}
+.kalender .nanti b{color:var(--teks2);font-weight:400}
+.kalender .kini b{color:var(--tinta)}
+.kalender .tercatat b{background:url(./pena/garis.svg) 50% 100%/70% 6px no-repeat}
+.kalender [aria-pressed=true] b{background:url(./pena/lingkar.svg) 0 0/100% 100% no-repeat}
+.kalender .susunan{height:100%;max-width:100%;margin-left:14px}
+.diari .kanan{overflow:hidden auto;gap:12px}
+.diari .kanan>*{flex:none}
+.diari .kanan>header{padding-right:44px}
+.diari .kanan .judul{font-size:40px}
+.diari .kanan>header p{min-height:1.4em;margin-top:10px;font-size:15px}
+.lembar{display:flex;gap:28px;align-items:center;justify-content:center;height:min(46dvh,400px);min-height:0}
+.dipakai{height:100%;min-width:0}
+.dipakai .susunan{height:100%}
+.potret{flex:0 1 auto;min-width:0;max-width:58%;max-height:100%;object-fit:contain;border:7px solid #fff;box-shadow:0 1px 4px rgb(90 30 45/.4)}
+.sepi{align-self:center}
+#tulis{--baris:38px;display:block;width:100%;min-height:calc(var(--baris)*2 + 4px);resize:none;overflow:hidden;border:0;border-radius:0;padding:4px 2px 0;font:400 27px/var(--baris) var(--pena);color:var(--tinta);background:repeating-linear-gradient(transparent 0 calc(var(--baris) - 1px),var(--garis) calc(var(--baris) - 1px) var(--baris)) local}
+#tulis::placeholder{color:#b5788a;opacity:1}
+#tulis:focus-visible{outline:0;box-shadow:0 2px 0 var(--tinta)}
+.diari .kanan>.aksi{align-items:center;gap:4px 20px}
+.unggah{position:relative;display:inline-flex;align-items:center;cursor:pointer}
+.unggah input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.unggah:focus-within{outline:2px solid var(--teks);outline-offset:2px;border-radius:4px}
+
+/* cucian */
+.cucian header{display:flex;align-items:baseline;gap:16px;padding-top:4px}
+.cucian .judul,.diari .judul{background:none;padding:0}
+.jemuran{flex:1;min-height:0;overflow:hidden auto;padding-top:24px;display:grid;align-content:start;gap:20px}
+.tali{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;min-height:40px;padding:4px 12px 0;background:url(./pena/tali.svg) 0 0/100% 24px no-repeat}
+.tali button{position:relative;height:168px;padding:10px 0 0}
+.tali button:nth-child(2),.tali button:nth-child(3){padding-top:14px}
+/* a clothes peg */
+.tali button::before{content:"";position:absolute;z-index:1;left:50%;top:1px;width:7px;height:22px;margin-left:-3px;border-radius:2px 2px 1px 1px;background:linear-gradient(90deg,#d9b07c 46%,#a87b48 46% 54%,#cfa26a 54%)}
+.tali button:nth-child(2)::before,.tali button:nth-child(3)::before{top:5px}
+.tali img{width:100%;height:100%;object-fit:contain;object-position:50% 0;transform-origin:50% 0;transition:rotate var(--gerak)}
+.jemuran p{padding-top:8px}
+.cucian .kanan{gap:8px}
+.cucian .kanan .pena{padding-right:44px;margin-top:8px}
+.cucian img{filter:drop-shadow(1.4px 0 0 #fff) drop-shadow(-1.4px 0 0 #fff) drop-shadow(0 1.4px 0 #fff) drop-shadow(0 -1.4px 0 #fff) drop-shadow(1px 1.500px 1.500px rgb(90 30 45/.45))}
+@media(hover:hover){.tali button:hover img{rotate:2deg}.cetak button:hover,.kalender button:enabled:hover b,#catat:hover{color:#87193c}}
 
 /* acara */
 .biasa,.biasa form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;justify-items:start}
@@ -283,7 +339,7 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
 /* One page: the days, the outfit, then what else there is. */
 @media(max-width:860px) and (orientation:portrait){
   .buku{height:auto;min-height:calc(100dvh - 16px);margin:8px;padding:4px 16px 0;display:flex;flex-direction:column;background:var(--titik);border-radius:4px}
-  .buku::after,.kosong .kanan,.kosong .pekan,.kosong nav,.cetak{display:none}
+  .buku::after,.kosong .kanan,.kosong .pekan,.kosong nav,.tanggal,.kosong .cetak{display:none}
   .halaman{display:contents}
   .depan .halaman{display:flex;padding:8px 0 16px;box-shadow:none;background:none}
   .kepala{gap:14px}
@@ -332,9 +388,26 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
   .satu .foto{aspect-ratio:1;width:min(100%,260px)}
   .coba>img{max-height:60dvh}
   .rak{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .kalender button{padding:4px 2px}
-  .kalender span:first-child{margin-left:-2px;padding:2px 6px;font-size:15px}
-  .kalender small{font-size:11px;overflow-wrap:anywhere}
+  .cetak{order:0}
+  #catat.tertulis{flex-basis:100%}
+  nav button>span>.ikon{display:none}
+  .diari .bulan{padding-right:44px;min-height:48px;gap:0}
+  .diari .bulan .judul{font-size:clamp(23px,7.6vw,31px);white-space:nowrap;margin:8px auto 0 0}
+  .diari .bulan .panah{width:36px}
+  .kalender{flex:none;grid-auto-rows:98px}
+  .kalender button{grid-template:26px minmax(0,1fr)/minmax(0,1fr);padding:0 0 6px}
+  .kalender b{position:static;justify-self:start;font-size:14px;padding:6px 7px 5px}
+  .kalender .susunan{margin:0}
+  .cucian header{flex-wrap:wrap;gap:4px 16px;padding-right:44px}
+  .cucian header small{flex-basis:100%}
+  .diari .kanan>header{margin-top:20px;padding:16px 0 0;border-top:1px solid var(--garis)}
+  .diari .kanan .judul{font-size:33px}
+  .diari .kanan>.aksi{padding-bottom:24px}
+  .lembar{gap:16px;height:min(44dvh,320px)}
+  .jemuran{flex:none;overflow:visible}
+  .tali button{height:120px}
+  .cucian .kanan .pena{margin-top:28px}
+  .cucian .baki{grid-template:auto/repeat(3,minmax(0,1fr));grid-auto-flow:row;grid-auto-rows:120px;overflow:visible}
   .depan .tempelan{width:min(80cqw,38dvh)}
   .depan .halaman.masuk{padding:16px 8px 32px}
   .bahasa{position:absolute;top:8px;right:8px}
@@ -347,7 +420,18 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
   .kepala{gap:14px;font-size:15px}
   .kepala .panjang{display:none}
   .tambah .nama{padding-right:44px}
-  .cetak{display:none}
+  .cetak{min-height:0}
+  .tanggal{display:none}
+  nav button>span>.ikon{display:none}
+  .diari .bulan{padding:0}
+  .diari .bulan .judul{white-space:nowrap}
+  .cucian .kiri header{flex-wrap:wrap}
+  .kalender{flex:none;grid-auto-rows:92px}
+  .lembar{height:230px}
+  .diari .kanan .judul{font-size:30px}
+  .tali button{height:120px}
+  .jemuran{flex:none}
+  .cucian .kiri{overflow:hidden auto}
   .merek{margin-top:-4px;padding:8px 12px 4px;font-size:22px}
   .kepala{min-height:44px}
   .kepala .pena{font-size:22px}

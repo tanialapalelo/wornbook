@@ -16,6 +16,7 @@ import (
 	"github.com/tanialapalelo/lemari/internal/auth"
 	"github.com/tanialapalelo/lemari/internal/images"
 	"github.com/tanialapalelo/lemari/internal/wardrobe"
+	"github.com/tanialapalelo/lemari/internal/weather"
 )
 
 // Tagger describes a garment on a photo.
@@ -26,6 +27,12 @@ type Tagger interface {
 // Fitter draws an outfit on a person.
 type Fitter interface {
 	Dress(ctx context.Context, person []byte, garments []ai.Garment) ([]byte, error)
+}
+
+// Weather finds places and tells the weather there.
+type Weather interface {
+	Search(ctx context.Context, name, lang string) ([]weather.Place, error)
+	Forecast(ctx context.Context, lat, lon float64) ([]weather.Day, error)
 }
 
 // Deps are the things the handlers need.
@@ -41,17 +48,20 @@ type Deps struct {
 	TagLimit   wardrobe.Limit
 	Fitter     Fitter
 	TryOnLimit wardrobe.Limit
+	Weather    Weather
 	// TrustProxy reads the client address from X-Forwarded-For. Set it only
 	// when a proxy is the sole way in.
 	TrustProxy bool
 
 	uploads *turns
+	asks    *asks
 }
 
 // New returns the root handler: /api/* for the API, everything else for the
 // embedded web app.
 func New(d Deps) http.Handler {
 	d.uploads = &turns{users: map[int64]*turn{}}
+	d.asks = &asks{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", d.health)
 	mux.HandleFunc("POST /api/auth/signup", d.signUp)
@@ -71,6 +81,17 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PUT /api/outfits/{day}", d.plan)
 	mux.HandleFunc("PUT /api/days/{day}", d.setDay)
 	mux.HandleFunc("PUT /api/week", d.setUsual)
+	mux.HandleFunc("PUT /api/laundry", d.setWashing)
+	mux.HandleFunc("GET /api/favourites", d.favourites)
+	mux.HandleFunc("POST /api/favourites", d.addFavourite)
+	mux.HandleFunc("DELETE /api/favourites/{id}", d.removeFavourite)
+	mux.HandleFunc("PUT /api/days/{day}/note", d.setNote)
+	mux.HandleFunc("GET /api/days/{day}/photo", d.dayPhoto)
+	mux.HandleFunc("PUT /api/days/{day}/photo", d.setDayPhoto)
+	mux.HandleFunc("DELETE /api/days/{day}/photo", d.deleteDayPhoto)
+	mux.HandleFunc("GET /api/weather", d.weather)
+	mux.HandleFunc("POST /api/places", d.findPlace)
+	mux.HandleFunc("PUT /api/place", d.setPlace)
 	mux.HandleFunc("GET /api/body", d.body)
 	mux.HandleFunc("PUT /api/body", d.setBody)
 	mux.HandleFunc("DELETE /api/body", d.deleteBody)
@@ -143,6 +164,8 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found", "Tidak ditemukan.")
 	case errors.Is(err, wardrobe.ErrFull):
 		writeError(w, http.StatusConflict, "full", "Lemari sudah penuh. Hapus baju yang tidak dipakai dulu.")
+	case errors.Is(err, wardrobe.ErrChanged):
+		writeError(w, http.StatusConflict, "changed", "Catatan ini sudah diubah di perangkat lain.")
 	case errors.Is(err, wardrobe.ErrPlanned):
 		writeError(w, http.StatusConflict, "planned", "Tanggal ini sudah punya outfit.")
 	case errors.Is(err, wardrobe.ErrLimit):

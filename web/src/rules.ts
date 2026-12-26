@@ -57,7 +57,7 @@ export const heading = (day: string, o: Occasion) => t(`${day} ${['kantor', 'kon
 export const occasionFor = (p: Purpose, items: Item[]): Occasion | '' => (occasionsOf(items).includes(p) ? p : '')
 
 export const suits = (i: Item, occasion: Occasion | '') =>
-  i.fit !== 'sempit' && (!occasion || i.occasions.includes(occasion))
+  i.fit !== 'sempit' && !i.washing && (!occasion || i.occasions.includes(occasion))
 
 /** On how many other days each item is already planned. */
 export function useCount(week: number[][], exceptDay: number): Map<number, number> {
@@ -78,8 +78,9 @@ export function toOutfit(ids: number[], items: Item[]): Outfit {
 /**
  * A new outfit for the occasion. Pinned pieces stay. Clothes worn least this
  * week come first, and what is on now comes back only if nothing else suits.
+ * "coat" is how likely it adds outerwear: the weather decides that.
  */
-export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasion | '', used: Map<number, number>, random = Math.random): Outfit {
+export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasion | '', used: Map<number, number>, random = Math.random, coat = 0.5): Outfit {
   const pool = (k: Kind) => items.filter(i => i.type === k && suits(i, occasion))
   const pick = (k: Kind): Item | undefined => {
     if (pins[k] && now[k]) return now[k]
@@ -111,8 +112,8 @@ export function shuffle(items: Item[], now: Outfit, pins: Pins, occasion: Occasi
     wear('atasan')
     wear('bawahan')
   }
-  const maybe = (k: Kind) => { if ((pins[k] && now[k]) || random() < 0.5) wear(k) }
-  maybe('luaran')
+  const maybe = (k: Kind, chance = 0.5) => { if ((pins[k] && now[k]) || random() < chance) wear(k) }
+  maybe('luaran', coat)
   wear('sepatu')
   // Who owns headscarves or bags usually wears one; the rest is for variety.
   wear('tas')

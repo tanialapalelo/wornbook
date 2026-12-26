@@ -12,14 +12,19 @@ English or Indonesian.
   least this week comes first.
 - **Accessories**: a bag, headscarf, jewellery, hat and belt can go with any
   outfit, one of each.
+- **Favourites**: the heart keeps an outfit to wear again on another day.
+- **Laundry**: clothes in the wash hang on a line and are not offered until they
+  are clean again.
+- **Weather** (optional): choose a city and every day up to two weeks ahead shows
+  its forecast. The shuffle picks outerwear more often when it is cold or rainy.
 - **Occasions**: office, casual and weddings to start with; add your own and tick
   the clothes that suit it.
 - **The usual week**: say once what each weekday is for, or that it needs no
-  outfit (Atur hari). Every date can still be different: the office this Saturday,
+  outfit (Plan days). Every date can still be different: the office this Saturday,
   casual the next.
-- **History**: outfits are kept by date, for as long as you like. Page through the
-  weeks, or see a whole month under Riwayat.
-- **Coba di saya** (optional): draws the outfit on your own photo with Google
+- **The calendar is a diary**: outfits are kept by date, for as long as you like.
+  See a whole month, and write a note or stick in a photo for each day.
+- **Try on** (optional): draws the outfit on your own photo with Google
   Gemini. Needs an API key and costs a few cents per picture.
 - **Automatic details** (optional): Claude names and sorts new clothes.
 
@@ -30,7 +35,7 @@ docker compose up -d --build --wait
 ```
 
 Open http://localhost:8092 and make an account with the code
-`lemari-di-laptop`. "Pakai 18 baju contoh" fills the wardrobe with samples.
+`lemari-di-laptop`. "Use 18 example clothes" fills the wardrobe with samples.
 
 To try the optional features, set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in
 the shell before that command.
@@ -51,6 +56,7 @@ Turn on the commit check once: `git config core.hooksPath .githooks`.
 | `cmd/server`, `internal/` | Go server: accounts, clothes, week plan, AI calls |
 | `internal/database/migrations` | The tables |
 | `web/src/room.ts`, `page.ts` | The book, and the outfit as stickers |
+| `web/src/diary.ts`, `laundry.ts`, `weather.ts` | The calendar, the washing line, the forecast |
 | `web/src/rules.ts` | What goes together, and the shuffle |
 | `web/src/cut.worker.ts`, `mask.ts` | Background removal |
 
@@ -64,3 +70,7 @@ unless you choose the whole photo. With tagging on, that cut-out also goes to
 Anthropic. Your own photo is stored in your account and goes to Google only
 when you press the try-on button, with a request not to store it there.
 Deleting it deletes every try-on made from it.
+
+Photos and notes in the diary are stored in your account and go nowhere else.
+For the weather the server sends the name and rounded position of the city you
+chose to Open-Meteo, never your account or your own location.

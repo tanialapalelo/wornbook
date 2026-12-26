@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
 import type { Item, Kind } from './api'
-import { ACCESSORIES, fill, kindFrom, heading, isComplete, label, putOn, shuffle, toOutfit, useCount, occasionFor, occasionsOf, REST } from './rules'
+import { ACCESSORIES, fill, kindFrom, heading, isComplete, label, putOn, shuffle, toOutfit, useCount, occasionFor, occasionsOf, REST, suits } from './rules'
 
 let id = 0
 const item = (type: Kind, more: Partial<Item> = {}): Item =>
-  ({ id: ++id, name: type + id, type, color: '', occasions: ['kantor'], fit: 'muat', sample: false, width: 1, height: 1, ...more })
+  ({ id: ++id, name: type + id, type, color: '', occasions: ['kantor'], fit: 'muat', sample: false, washing: false, width: 1, height: 1, ...more })
 const tops = [item('atasan'), item('atasan'), item('atasan')]
 const [skirt, trousers] = [item('bawahan'), item('bawahan')]
 const dress = item('terusan'), coat = item('luaran'), shoes = item('sepatu')
@@ -117,4 +117,9 @@ test('a purpose nothing suits any more offers everything', () => {
   expect(occasionFor('olahraga', [])).toBe('')
   expect(occasionFor('olahraga', [item('atasan', { occasions: ['olahraga'] })])).toBe('olahraga')
   expect(occasionFor(REST, all)).toBe('')
+})
+
+test('clothes in the wash are not offered', () => {
+  const clean = item('atasan'), dirty = item('atasan', { washing: true })
+  expect([clean, dirty].map(i => suits(i, ''))).toEqual([true, false])
 })

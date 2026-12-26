@@ -21,6 +21,10 @@ HTTP works on `localhost` only.
 Without the two API keys everything else works; the features stay hidden.
 Set a monthly spending limit at both providers as well.
 
+The weather needs no key, only outbound HTTPS from the container to
+`api.open-meteo.com` and `geocoding-api.open-meteo.com`. If that is blocked, the
+forecast stays away and the rest works.
+
 ## First time
 
 1. Copy the repository to the server.
