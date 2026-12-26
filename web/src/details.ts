@@ -4,9 +4,13 @@ import { COLOURS, colourHex, colourWord, splitColours, type Colour } from './col
 import { el } from './dom'
 import { lang, nameOf, t } from './lang'
 import { FITS, KIND_NAMES } from './room'
+import { theme } from './theme'
 import { kindFrom, label, OCCASIONS, occasionsOf } from './rules'
 
 let groups = 0
+/** In the field notebook the dress and the headscarf come last instead of in between. */
+const LATE: Kind[] = ['terusan', 'kerudung']
+const kinds = () => (theme() === 'lapangan' ? [...KIND_NAMES.filter(([k]) => !LATE.includes(k)), ...KIND_NAMES.filter(([k]) => LATE.includes(k))] : KIND_NAMES)
 /** Words to choose from, underlined by hand when chosen. */
 function words(title: string, type: 'radio' | 'checkbox', options: readonly (readonly [string, string])[], on: string[]) {
   const name = `pilihan-${++groups}`
@@ -26,7 +30,7 @@ function words(title: string, type: 'radio' | 'checkbox', options: readonly (rea
 export function details(d: Details & { sample?: boolean }, items: Item[], isNew = false) {
   const shown = nameOf(d)
   const name = el('input', { type: 'text', value: shown, maxLength: 60, required: !isNew, autocomplete: 'off' })
-  const kind = words(t('Jenis', 'Type'), 'radio', KIND_NAMES, [d.type])
+  const kind = words(t('Jenis', 'Type'), 'radio', kinds(), [d.type])
   const fit = words(t('Di badan', 'Fit'), 'radio', FITS, [d.fit])
   const suits = words(t('Cocok untuk', 'Good for'), 'checkbox', occasionsOf(items).map(o => [o, label(o)] as const), d.occasions)
   const colour = words(t('Warna', 'Colour'), 'checkbox', [], [])

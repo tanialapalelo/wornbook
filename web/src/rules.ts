@@ -129,13 +129,13 @@ const WORDS: [Kind, RegExp][] = [
   ['tas', /^(tas|handbag|totebag|tote|clutch|ransel|backpack|dompet|pouch|sling)\b/],
   ['sabuk', /^(sabuk|ikat pinggang|belt|obi)\b/],
   ['kerudung', /^(kerudung|jilbab|hijab|pashmina|bergo|khimar|selendang|syal|scarf)\b/],
-  ['perhiasan', /^(perhiasan|anting|kalung|gelang|cincin|bros|jam|liontin)\b/],
-  ['topi', /^(topi|bucket hat|baret|beanie|kupluk)\b/],
-  ['sepatu', /^(sepatu|sneakers?|sandal|heels?|flat ?shoes|loafers?|boots?|wedges|selop|sendal|pantofel|slip ?on)\b/],
+  ['perhiasan', /^(perhiasan|anting|kalung|gelang|cincin|bros|jam|liontin|dasi|manset)\b/],
+  ['topi', /^(topi|bucket hat|baret|beanie|kupluk|peci|kopiah|songkok|blangkon)\b/],
+  ['sepatu', /^(sepatu|sneakers?|sandal|heels?|flat ?shoes|loafers?|boots?|wedges|selop|sendal|pantofel|slip ?on|derby|brogues?)\b/],
   ['terusan', /^(terusan|dress|gaun|gamis|jumpsuit|daster|abaya|kaftan)\b/],
-  ['luaran', /^(luaran|blazer|jaket|jacket|kardigan|cardigan|outer|outerwear|mantel|coat|rompi|vest|jas|kimono)\b/],
-  ['bawahan', /^(bawahan|rok|celana|jeans|kulot|legging|skirt|jogger|sarung(?! tangan))\b/],
-  ['atasan', /^(atasan|kemeja|kaus|kaos|blus|blouse|sweater|tunik|kebaya|batik|tank ?top|hoodie|polo|crop|kamisol)\b/],
+  ['luaran', /^(luaran|blazer|jaket|jacket|kardigan|cardigan|outer|outerwear|mantel|coat|rompi|vest|jas|kimono|setelan|parka|bomber|windbreaker)\b/],
+  ['bawahan', /^(bawahan|rok|celana|jeans|kulot|legging|skirt|jogger|chinos?|cino|sarung(?! tangan))\b/],
+  ['atasan', /^(atasan|kemeja|kaus|kaos|blus|blouse|sweater|tunik|kebaya|batik|tank ?top|hoodie|polo|crop|kamisol|koko|baju koko|flanel|jersey|singlet)\b/],
 ]
 /** What a name such as "Tas kecil hitam" says about the kind. */
 export function kindFrom(name: string): Kind | undefined {
@@ -145,9 +145,9 @@ export function kindFrom(name: string): Kind | undefined {
   return (inside && NOUNS[inside]) || WORDS.find(([, w]) => w.test(n))?.[0] || (Object.hasOwn(NOUNS, last) ? NOUNS[last] : undefined)
 }
 const NOUNS: Record<string, Kind> = {
-  dress: 'terusan', gown: 'terusan', jumpsuit: 'terusan', overalls: 'terusan', sundress: 'terusan', skirt: 'bawahan', trousers: 'bawahan', pants: 'bawahan', shorts: 'bawahan', culottes: 'bawahan', leggings: 'bawahan', jeans: 'bawahan', sweatpants: 'bawahan', joggers: 'bawahan', tights: 'bawahan',
-  shirt: 'atasan', 't-shirt': 'atasan', tee: 'atasan', top: 'atasan', blouse: 'atasan', sweater: 'atasan', jumper: 'atasan', hoodie: 'atasan', sweatshirt: 'atasan', tunic: 'atasan', camisole: 'atasan',
-  jacket: 'luaran', cardigan: 'luaran', coat: 'luaran', vest: 'luaran', blazer: 'luaran', shoes: 'sepatu', heels: 'sepatu', flats: 'sepatu', sneakers: 'sepatu', trainers: 'sepatu', boots: 'sepatu', sandals: 'sepatu', loafers: 'sepatu', pumps: 'sepatu',
-  bag: 'tas', handbag: 'tas', backpack: 'tas', headscarf: 'kerudung', scarf: 'kerudung', hijab: 'kerudung', shawl: 'kerudung', necklace: 'perhiasan', earrings: 'perhiasan', bracelet: 'perhiasan', ring: 'perhiasan', watch: 'perhiasan',
+  dress: 'terusan', gown: 'terusan', jumpsuit: 'terusan', overalls: 'terusan', sundress: 'terusan', skirt: 'bawahan', trousers: 'bawahan', pants: 'bawahan', shorts: 'bawahan', culottes: 'bawahan', leggings: 'bawahan', jeans: 'bawahan', sweatpants: 'bawahan', joggers: 'bawahan', tights: 'bawahan', chinos: 'bawahan', slacks: 'bawahan', khakis: 'bawahan',
+  shirt: 'atasan', 't-shirt': 'atasan', tee: 'atasan', top: 'atasan', blouse: 'atasan', sweater: 'atasan', jumper: 'atasan', hoodie: 'atasan', sweatshirt: 'atasan', tunic: 'atasan', camisole: 'atasan', polo: 'atasan', henley: 'atasan', flannel: 'atasan', jersey: 'atasan', pullover: 'atasan',
+  jacket: 'luaran', cardigan: 'luaran', coat: 'luaran', vest: 'luaran', blazer: 'luaran', suit: 'luaran', tuxedo: 'luaran', waistcoat: 'luaran', parka: 'luaran', bomber: 'luaran', windbreaker: 'luaran', shoes: 'sepatu', heels: 'sepatu', flats: 'sepatu', sneakers: 'sepatu', trainers: 'sepatu', boots: 'sepatu', sandals: 'sepatu', loafers: 'sepatu', pumps: 'sepatu', oxfords: 'sepatu', brogues: 'sepatu', derbies: 'sepatu',
+  bag: 'tas', handbag: 'tas', backpack: 'tas', headscarf: 'kerudung', scarf: 'kerudung', hijab: 'kerudung', shawl: 'kerudung', necklace: 'perhiasan', earrings: 'perhiasan', bracelet: 'perhiasan', ring: 'perhiasan', watch: 'perhiasan', tie: 'perhiasan', 'bow-tie': 'perhiasan', cufflinks: 'perhiasan',
   hat: 'topi', cap: 'topi', beanie: 'topi', belt: 'sabuk',
 }

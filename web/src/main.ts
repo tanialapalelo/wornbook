@@ -7,6 +7,10 @@ import blazer from './contoh/blazer.webp'
 import blouse from './contoh/blus.webp'
 import shoes from './contoh/sepatu.webp'
 import skirt from './contoh/rok.webp'
+import shirt from './contoh/kemeja.webp'
+import sneakers from './contoh/sneakers.webp'
+import trousers from './contoh/celana.webp'
+import { theme, themes } from './theme'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 let leave = () => {}
@@ -31,7 +35,8 @@ function welcome(isNew = false) {
   const code = el('input', { type: 'text', name: 'code', autocomplete: 'off', required: true })
   const go = el('button', { className: 'utama' }, isNew ? t('Buat akun', 'Sign up') : t('Masuk', 'Log in'))
   const form = el('form', { className: 'halaman kanan masuk' },
-    el('button', { type: 'button', className: 'tautan bahasa', lang: lang === 'en' ? 'id' : 'en', onclick: () => setLang(lang === 'en' ? 'id' : 'en') }, t('English', 'Bahasa Indonesia')),
+    el('div', { className: 'sudut' }, themes(() => dress()),
+      el('button', { type: 'button', className: 'tautan bahasa', lang: lang === 'en' ? 'id' : 'en', onclick: () => setLang(lang === 'en' ? 'id' : 'en') }, t('English', 'Bahasa Indonesia'))),
     el('h2', {}, isNew ? t('Buat akun', 'Sign up') : t('Masuk', 'Log in')),
     el('p', {}, t('Foto baju Anda sekali, lalu siapkan outfit seminggu dari situ.', 'Photograph your clothes once, then plan a week of outfits from them.')),
     el('label', {}, 'Email', email),
@@ -44,9 +49,14 @@ function welcome(isNew = false) {
     void busy(go, t('Sebentar…', 'One moment…'), async () => enter(await (isNew ? api.signUp(email.value, password.value, code.value) : api.login(email.value, password.value))))
   }
   const picture = (src: string, className: string) => el('img', { src, className, alt: '' })
+  const outfit = el('div', { className: 'tempelan' })
+  const dress = () => outfit.replaceChildren(picture(blazer, 'blazer'), ...(theme() === 'lapangan'
+    ? [picture(trousers, 'celana'), picture(shirt, 'kemeja'), picture(sneakers, 'sneakers')]
+    : [picture(skirt, 'rok'), picture(blouse, 'blus'), picture(shoes, 'sepatu')]))
+  dress()
   app.replaceChildren(el('div', { className: 'buku depan' },
     el('div', { className: 'halaman kiri' }, el('b', { className: 'merek' }, 'lemari'), el('h1', { className: 'judul' }, t('Besok pakai baju apa?', 'What to wear tomorrow?')),
-      el('div', { className: 'bidang' }, el('div', { className: 'tempelan' }, picture(blazer, 'blazer'), picture(skirt, 'rok'), picture(blouse, 'blus'), picture(shoes, 'sepatu')))),
+      el('div', { className: 'bidang' }, outfit)),
     form))
   email.focus()
 }
