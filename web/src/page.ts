@@ -2,7 +2,7 @@
 import { imageURL, type Item, type Kind } from './api'
 import { el } from './dom'
 import { icon } from './icons'
-import { nameOf, t } from './lang'
+import { brief, nameOf, t } from './lang'
 import { kindOf, slotsOf, type Outfit, type Slot } from './rules'
 
 export const sticker = (i: Item) => el('img', { src: imageURL(i.id), alt: '', decoding: 'sync', draggable: false })
@@ -105,7 +105,7 @@ export function collage(o: Outfit, page: Page) {
     b.classList.toggle('rapat', close)
     if (close && !names[k]) continue
     const name = el('span', { className: `sebut ${at.side ?? 'kecil'}`, onclick: () => page.pick(k), aria: { hidden: 'true' } },
-      (names[k]?.of ?? [k]).some(page.locked) && icon('lock'), el('span', {}, names[k]?.text ?? nameOf(item)))
+      (names[k]?.of ?? [k]).some(page.locked) && icon('lock'), el('span', {}, names[k]?.text ?? (at.side ? brief(nameOf(item)) : nameOf(item))))
     Object.assign(name.style, { left: `${at.x * 100}%`, top: `${at.y * 100}%` })
     box.append(name)
   }

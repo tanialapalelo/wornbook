@@ -97,7 +97,7 @@ test('the name gives the kind away', () => {
     'Long dress': 'terusan', 'Batik dress hijau': 'terusan', 'Midi skirt': 'bawahan', Handbag: 'tas', 'Shoulder bag': 'tas', 'Kemeja jeans': 'atasan', 'Celana jeans': 'bawahan',
     'Striped shirt': 'atasan', 'Blue jeans': 'bawahan', 'Navy blazer': 'luaran', 'Gold earrings': 'perhiasan', 'Red belt': 'sabuk', Scarf: 'kerudung', 'White T-shirt': 'atasan',
     'White dress shirt': 'atasan', 'Black dress pants': 'bawahan', 'Trousers with pleats': 'bawahan', 'Brown dress shoes': 'sepatu', Sundress: 'terusan', Pumps: 'sepatu',
-    'Peci hitam': 'topi', 'Baju koko putih': 'atasan', 'Dasi biru': 'perhiasan', 'Navy tie': 'perhiasan', 'Tie dye shirt': 'atasan', 'Beige chinos': 'bawahan', 'Grey suit': 'luaran', 'Swimsuit jacket': 'luaran', 'Brown oxfords': 'sepatu', 'Oxford shirt': 'atasan' }
+    'Peci hitam': 'topi', 'Baju koko putih': 'atasan', 'Dasi biru': 'perhiasan', glasses: 'perhiasan', 'Brown sunglasses': 'perhiasan', 'Kacamata hitam': 'perhiasan', 'Navy tie': 'perhiasan', 'Tie dye shirt': 'atasan', 'Beige chinos': 'bawahan', 'Grey suit': 'luaran', 'Swimsuit jacket': 'luaran', 'Brown oxfords': 'sepatu', 'Oxford shirt': 'atasan' }
   for (const [name, kind] of Object.entries(names)) expect(kindFrom(name)).toBe(kind)
   expect(kindFrom('Rokok')).toBeUndefined()
   expect(kindFrom('Biru')).toBeUndefined()

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { colourWord, coloursOf, splitColours } from './colours'
-import { many, nameOf, occasionKey } from './lang'
+import { brief, many, nameOf, occasionKey } from './lang'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
 
@@ -35,4 +35,10 @@ test('colours on a photo', () => {
   expect(coloursOf(pixels([25, 38, 70, 255], [245, 245, 243, 255], [0, 200, 0, 0])).map(c => c.id).sort()).toEqual(['biru tua', 'putih'])
   expect(coloursOf(pixels([190, 30, 40, 255]))[0]).toEqual({ id: 'merah', hex: '#be1e28' })
   expect(coloursOf(new Uint8ClampedArray(40))).toEqual([])
+})
+
+test('a long name beside a garment ends at a whole word', () => {
+  expect(brief('Yellow jacket')).toBe('Yellow jacket')
+  expect(brief('funny plaid jacket for my long journey')).toBe('funny plaid jacket for my…')
+  expect(brief('x'.repeat(40))).toBe(`${'x'.repeat(26)}…`)
 })

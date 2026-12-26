@@ -37,3 +37,9 @@ const SAMPLES: Record<string, string> = {
   'Sneakers hitam': 'Black sneakers', 'Sandal cokelat': 'Brown sandals',
 }
 export const nameOf = (i: { name: string; sample?: boolean }) => (lang === 'en' && i.sample && SAMPLES[i.name]) || i.name
+/** A name for the space beside a garment: whole words up to about two lines. */
+export function brief(name: string, most = 26) {
+  if (name.length <= most) return name
+  const cut = name.slice(0, most + 1), space = cut.lastIndexOf(' ')
+  return `${(space > 0 ? cut.slice(0, space) : cut.slice(0, most)).trimEnd()}…`
+}
