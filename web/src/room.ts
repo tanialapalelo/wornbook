@@ -817,7 +817,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
 
     // The newest shoes and bag, and on top something to wear: small jewellery would not be recognised.
     const few = [['sepatu'], ['tas', 'luaran'], ['atasan', 'terusan']].flatMap(kinds => items.findLast(i => kinds.includes(i.type)) ?? []), heap = few.length ? few : items.slice(-3)
-    const top = heap.map(i => i.id).join()
+    const top = heap.map(i => `${i.id}-${i.photo}`).join()
     if (pile.dataset.top !== top) { pile.dataset.top = top; pile.replaceChildren(...heap.map(sticker)) }
     const [n, word] = many(items.length, 'baju', 'piece').split(' ')
     pieces.replaceChildren(el('span', { className: 'panjang' }, t('isi lemari', 'my wardrobe')), el('span', { className: 'pendek' }, t('koleksi', 'wardrobe')), el('small', {}, n!))
