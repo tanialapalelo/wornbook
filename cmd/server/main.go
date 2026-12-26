@@ -23,6 +23,7 @@ import (
 	"github.com/tanialapalelo/lemari/internal/database"
 	"github.com/tanialapalelo/lemari/internal/httpapi"
 	"github.com/tanialapalelo/lemari/internal/wardrobe"
+	"github.com/tanialapalelo/lemari/internal/weather"
 	"github.com/tanialapalelo/lemari/web"
 )
 
@@ -70,6 +71,7 @@ func serve(logger *slog.Logger) error {
 		TagLimit:   wardrobe.Limit{PerUser: cfg.TagLimit, Total: cfg.TagTotal},
 		TryOnLimit: wardrobe.Limit{PerUser: cfg.TryOnLimit, Total: cfg.TryOnTotal},
 		TrustProxy: cfg.TrustProxy,
+		Weather:    weather.New(&http.Client{Timeout: 8 * time.Second}, "", "", time.Now),
 	}
 	if cfg.AnthropicKey != "" {
 		deps.Tagger = ai.NewTagger(cfg.AnthropicKey, cfg.TagModel, "", &http.Client{Timeout: 40 * time.Second})

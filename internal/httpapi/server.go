@@ -16,6 +16,7 @@ import (
 	"github.com/tanialapalelo/lemari/internal/auth"
 	"github.com/tanialapalelo/lemari/internal/images"
 	"github.com/tanialapalelo/lemari/internal/wardrobe"
+	"github.com/tanialapalelo/lemari/internal/weather"
 )
 
 // Tagger describes a garment on a photo.
@@ -26,6 +27,12 @@ type Tagger interface {
 // Fitter draws an outfit on a person.
 type Fitter interface {
 	Dress(ctx context.Context, person []byte, garments []ai.Garment) ([]byte, error)
+}
+
+// Weather finds places and tells the weather there.
+type Weather interface {
+	Search(ctx context.Context, name, lang string) ([]weather.Place, error)
+	Forecast(ctx context.Context, lat, lon float64) ([]weather.Day, error)
 }
 
 // Deps are the things the handlers need.
@@ -41,6 +48,7 @@ type Deps struct {
 	TagLimit   wardrobe.Limit
 	Fitter     Fitter
 	TryOnLimit wardrobe.Limit
+	Weather    Weather
 	// TrustProxy reads the client address from X-Forwarded-For. Set it only
 	// when a proxy is the sole way in.
 	TrustProxy bool
@@ -71,6 +79,17 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PUT /api/outfits/{day}", d.plan)
 	mux.HandleFunc("PUT /api/days/{day}", d.setDay)
 	mux.HandleFunc("PUT /api/week", d.setUsual)
+	mux.HandleFunc("PUT /api/laundry", d.setWashing)
+	mux.HandleFunc("GET /api/favourites", d.favourites)
+	mux.HandleFunc("POST /api/favourites", d.addFavourite)
+	mux.HandleFunc("DELETE /api/favourites/{id}", d.removeFavourite)
+	mux.HandleFunc("PUT /api/days/{day}/note", d.setNote)
+	mux.HandleFunc("GET /api/days/{day}/photo", d.dayPhoto)
+	mux.HandleFunc("PUT /api/days/{day}/photo", d.setDayPhoto)
+	mux.HandleFunc("DELETE /api/days/{day}/photo", d.deleteDayPhoto)
+	mux.HandleFunc("GET /api/weather", d.weather)
+	mux.HandleFunc("POST /api/places", d.findPlace)
+	mux.HandleFunc("PUT /api/place", d.setPlace)
 	mux.HandleFunc("GET /api/body", d.body)
 	mux.HandleFunc("PUT /api/body", d.setBody)
 	mux.HandleFunc("DELETE /api/body", d.deleteBody)

@@ -257,7 +257,7 @@ func TestOwnOccasions(t *testing.T) {
 
 const (
 	january = "/api/outfits?from=2026-01-01&to=2026-01-31"
-	nothing = `{"first":"","days":[],"usual":["kantor","kantor","kantor","kantor","kantor","santai","santai"]}` + "\n"
+	nothing = `{"first":"","days":[],"usual":["kantor","kantor","kantor","kantor","kantor","santai","santai"],"notes":[]}` + "\n"
 )
 
 func TestOutfitsByDate(t *testing.T) {
@@ -265,7 +265,7 @@ func TestOutfitsByDate(t *testing.T) {
 	top, skirt := c.add("Kemeja", "atasan"), c.add("Rok", "bawahan")
 	is := func(want string) {
 		t.Helper()
-		want = strings.TrimSuffix(want, "}") + `,"usual":["kantor","kantor","kantor","kantor","kantor","santai","santai"]}`
+		want = strings.TrimSuffix(want, "}") + `,"usual":["kantor","kantor","kantor","kantor","kantor","santai","santai"],"notes":[]}`
 		if got := strings.TrimSpace(c.want(200, "GET", january, "")); got != want {
 			t.Errorf("outfits = %s, want %s", got, want)
 		}
