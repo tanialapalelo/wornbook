@@ -1,4 +1,4 @@
-// Command server runs Lemari: the JSON API under /api and the embedded web app
+// Command server runs Wornbook: the JSON API under /api and the embedded web app
 // everywhere else.
 //
 // `server -healthcheck` asks a running server for /api/health and exits 0 or

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const placeholderPage = `<!doctype html><meta charset="utf-8"><title>Lemari</title>
+const placeholderPage = `<!doctype html><meta charset="utf-8"><title>Wornbook</title>
 <p>The web app is not built. Run <code>make web</code>, then rebuild the server.</p>`
 
 // spaHandler serves the built web app. Real files (JS, CSS, icons) are served

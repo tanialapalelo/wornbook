@@ -125,7 +125,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     bye)
   const opener = el('button', { type: 'button', className: 'panah', aria: { label: t('Akun dan pengaturan', 'Account and settings') } }, icon('dots'))
   opener.popoverTargetElement = menu
-  const bar = el('header', { className: 'kepala' }, el('b', { className: 'merek' }, 'lemari'), closet, add, opener, menu)
+  const bar = el('header', { className: 'kepala' }, el('b', { className: 'merek' }, 'wornbook'), closet, add, opener, menu)
   const month = el('span', { className: 'tanggal' }), title = el('h1', { className: 'judul' })
   const whole = el('button', { type: 'button', id: 'seminggu', onclick: () => { overview(); document.querySelector<HTMLElement>('.rekap button')?.focus({ preventScroll: true }) } }, icon('left'), t('Seminggu', 'Whole week'))
   const weather = el('button', { type: 'button', id: 'cuaca', onclick: () => openPlace(room) })

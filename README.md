@@ -1,8 +1,9 @@
-# Lemari
+# Wornbook
 
 A wardrobe in a scrapbook. Photograph your clothes, turn them into stickers, and
 put together the outfits for a week on the pages of a planner. The interface is in
-English or Indonesian.
+English or Indonesian. It was first called Lemari, Indonesian for wardrobe; the
+Go module and the local database still use that name.
 
 - **Add clothes**: the background is removed in the browser, on your device. The
   colours are read from the photo and the type follows from the name.
