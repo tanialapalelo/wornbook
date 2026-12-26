@@ -108,7 +108,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
   let chosen: Kind | '' = '' // the sticker that was pressed
   let group = '' // the kind shown on the right page, or everything
 
-  const pile = el('span', { className: 'tumpuk' }), pieces = el('span')
+  const pile = el('span', { className: 'tumpuk' }), pieces = el('span', { className: 'pena' })
   const closet = el('button', { type: 'button', id: 'semua', className: 'isi-lemari', onclick: () => openCloset(room) }, pile, pieces)
   const add = el('button', { type: 'button', id: 'tambah', className: 'pena', aria: { label: t('tambah baju', 'add clothes') }, onclick: () => openAdd(room, !!session.features?.tag) }, icon('plus'), el('span', {}, el('span', { className: 'panjang' }, t('tambah ', '')), t('baju', 'add'), el('span', { className: 'panjang' }, t('', ' clothes'))))
   const hear = el('button', { type: 'button', onclick: () => { setSound(!soundOn()); tellSound() } })
@@ -218,7 +218,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       if (room.outfit[item.type]?.id === item.id) {
         delete room.outfit[item.type]
         if (fit !== 'sempit') room.outfit = putOn(room.outfit, next)
-        else say(t(`${nameOf(next)} ditandai sempit, jadi tidak ditawarkan lagi. Ada di Semua baju.`, `${nameOf(next)} is marked tight, so it is no longer offered. It is still in All clothes.`))
+        else say(t(`${nameOf(next)} ditandai sempit, jadi tidak ditawarkan lagi. Ada di Isi lemari.`, `${nameOf(next)} is marked tight, so it is no longer offered. It is still in My wardrobe.`))
         room.outfit = fill(room.outfit, room.items, before, occasion)
       }
       tellUnlocked(kept)
@@ -776,12 +776,13 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
       past.append(clear)
     }
 
-    // A few of her own clothes, the newest on top.
-    const top = items.slice(-3).map(i => i.id).join()
-    if (pile.dataset.top !== top) { pile.dataset.top = top; pile.replaceChildren(...items.slice(-3).map(sticker)) }
+    // The newest shoes and bag, and on top something to wear: small jewellery would not be recognised.
+    const few = [['sepatu'], ['tas', 'luaran'], ['atasan', 'terusan']].flatMap(kinds => items.findLast(i => kinds.includes(i.type)) ?? []), heap = few.length ? few : items.slice(-3)
+    const top = heap.map(i => i.id).join()
+    if (pile.dataset.top !== top) { pile.dataset.top = top; pile.replaceChildren(...heap.map(sticker)) }
     const [n, word] = many(items.length, 'baju', 'piece').split(' ')
-    pieces.replaceChildren(el('span', { className: 'panjang' }, `${t('Semua baju', 'All clothes')} (${n})`), el('span', { className: 'pendek' }, t('Semua', 'Clothes')))
-    closet.ariaLabel = `${t('Semua baju', 'All clothes')}, ${n} ${word}`
+    pieces.replaceChildren(el('span', { className: 'panjang' }, t('isi lemari', 'my wardrobe')), el('span', { className: 'pendek' }, t('koleksi', 'wardrobe')), el('small', {}, n!))
+    closet.ariaLabel = `${t('Isi lemari', 'My wardrobe')}, ${n} ${word}`
     closet.hidden = none
     mix.textContent = KINDS.some(locked) ? t('Acak sisanya', 'Shuffle the rest') : t('Acak', 'Shuffle')
     fit.disabled = !Object.keys(outfit).length

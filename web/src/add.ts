@@ -147,7 +147,7 @@ export function openAdd(room: Room, tagging: boolean) {
   /** Before the first photo, and when everything is in the book. */
   function drawQuiet() {
     const saved = all.filter(e => e.state === 'saved'), last = room.items.slice(-6).reverse()
-    title.textContent = saved.length ? t('sudah di buku', 'in the book') : t('baju baru', 'new clothes')
+    title.textContent = saved.length ? t('sudah di buku', 'in the book') : t('yang baru', 'something new')
     count.textContent = ''
     told.hidden = swap.hidden = drop.hidden = true
     stage.replaceChildren(saved.length ? el('div', { className: 'barisan' }, ...saved.map(e => el('img', { src: e.img.src, alt: e.form!.read().name })))
@@ -174,7 +174,7 @@ export function openAdd(room: Room, tagging: boolean) {
     if (!now) return drawQuiet()
 
     const e = now, ready = e.state === 'ready' || e.state === 'saving', wait = e.state === 'saving' || e.state === 'cutting'
-    title.textContent = t('baju baru', 'new clothes')
+    title.textContent = t('yang baru', 'something new')
     count.textContent = all.length > 1 ? t(`${all.indexOf(e) + 1} dari ${all.length} foto`, `photo ${all.indexOf(e) + 1} of ${all.length}`) : ''
     stage.replaceChildren(e.picture ? e.img : el('p', {}, e.state === 'failed' ? e.file.name : t('Menunggu giliran…', 'Waiting for its turn…')))
     const note = e.state === 'cutting' ? t('Menghapus latar…', 'Removing the background…') : e.note
