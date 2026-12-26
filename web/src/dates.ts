@@ -31,6 +31,8 @@ export const dayName = (d: Day, now = today()) =>
   `${DAYS[weekday(d)]} ${show(d, { day: 'numeric', month: 'short', ...(d.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) })}`
 /** "Thursday 25 December". */
 export const dateName = (d: Day) => `${DAYS[weekday(d)]} ${show(d, { day: 'numeric', month: 'long' })}`
+/** "Dec 2026", where the whole name does not fit. */
+export const monthShort = (d: string) => show(`${d.slice(0, 7)}-01`, { month: 'short', year: 'numeric' })
 export const weekName = (week: Day, now = today()) => {
   const end = plus(week, 6), here = monday(now)
   const near = { [plus(here, -7)]: t('Minggu lalu', 'Last week'), [here]: t('Minggu ini', 'This week'), [plus(here, 7)]: t('Minggu depan', 'Next week') }[week]

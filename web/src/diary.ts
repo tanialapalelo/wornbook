@@ -1,5 +1,5 @@
 import { photoURL, type Saved } from './api'
-import { dateName, dateOf, dayName, daysOf, FIRST_WEEK, lastWeek, monthName, nextMonth, plus, today, weekday, type Day } from './dates'
+import { dateName, dateOf, dayName, daysOf, FIRST_WEEK, lastWeek, monthName, monthShort, nextMonth, plus, today, weekday, type Day } from './dates'
 import { busy, el, problem, spread } from './dom'
 import { icon } from './icons'
 import { nameOf, t } from './lang'
@@ -20,11 +20,17 @@ export function openDiary(room: Room, start: Day, write = false) {
     type: 'button', className: 'panah', aria: { label: step < 0 ? t('Bulan sebelumnya', 'Previous month') : t('Bulan berikutnya', 'Next month') }, onclick: () => void go(nextMonth(wanted, step)),
   }, icon(step < 0 ? 'left' : 'right'))
   const back = arrow(-1), on = arrow(1)
+  const home = el('button', { type: 'button', id: 'ke-hari-ini', className: 'tautan', onclick: () => {
+    const at = () => { if (document.activeElement === document.body) document.getElementById(`tgl-${now}`)?.focus() }
+    if (month === now.slice(0, 7) && wanted === month) { choose(now); at() }
+    else void go(now.slice(0, 7), now).then(at)
+  } }, t('Hari ini', 'Today'))
+  const small = matchMedia('(max-width:860px)')
   const name = el('h1', { className: 'judul', aria: { live: 'polite' } })
   const grid = el('ol', { className: 'kalender' })
   const page = el('section', { className: 'halaman kanan', aria: { label: t('Satu hari', 'One day') } })
   const d = spread(t('Kalender', 'Calendar'), el('div', { className: 'halaman kiri' },
-    el('header', { className: 'bulan' }, name, back, on),
+    el('header', { className: 'bulan' }, name, home, back, on),
     el('div', { className: 'hari', aria: { hidden: 'true' } }, ...DAYS.map(n => el('span', {}, n.slice(0, 3)))), grid), page, () => {
     flush()
     room.merged = () => {}
@@ -92,6 +98,7 @@ export function openDiary(room: Room, start: Day, write = false) {
   }
 
   function drawDay() {
+    home.hidden = day === now
     const on = day, o = saved.get(on), outfit = outfitOf(on), sky = forecast(room.sky, on)
     const purpose = occasionFor(purposeOf(on), room.items)
     state.textContent = room.drafts.get(on) ? t('Belum tersimpan', 'Not saved yet') : ''
@@ -156,7 +163,7 @@ export function openDiary(room: Room, start: Day, write = false) {
     grow()
   }
 
-  async function go(m: string) {
+  async function go(m: string, to?: Day) {
     wanted = m
     let fresh: Map<Day, Saved>
     try { fresh = await room.plans(`${m}-01`, plus(`${nextMonth(m, 1)}-01`, -1)) } catch (e) {
@@ -170,14 +177,15 @@ export function openDiary(room: Room, start: Day, write = false) {
     flush()
     month = m
     saved = fresh
-    name.textContent = monthName(m)
+    name.textContent = small.matches ? monthShort(m) : monthName(m)
     const had = document.activeElement
     back.disabled = m <= FIRST_WEEK.slice(0, 7)
     on.disabled = m >= end.slice(0, 7)
     if (had === back && back.disabled) on.focus()
     if (had === on && on.disabled) back.focus()
     // Another month opens on its last day with something in it.
-    if (!day.startsWith(m)) {
+    if (to) day = to
+    else if (!day.startsWith(m)) {
       day = m === now.slice(0, 7) ? now : [...fresh.values()].filter(o => o.items.length).at(-1)?.day ?? `${m}-01`
     }
     grid.replaceChildren(...daysOf(m).map((on, n) => {
