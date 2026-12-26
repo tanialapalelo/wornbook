@@ -93,7 +93,10 @@ export const api = {
   session: () => json<Session>('GET', '/auth/session'),
   login: (email: string, password: string) => json<Session>('POST', '/auth/login', { email, password }),
   signUp: (email: string, password: string, code: string) => json<Session>('POST', '/auth/signup', { email, password, code }),
-  logout: () => run('POST', '/auth/logout'),
+  logout: async () => {
+    await run('POST', '/auth/logout')
+    void send('POST', '/auth/forget', undefined, undefined, true).catch(() => {}) // slow with a full cache, so nobody waits for it
+  },
 
   items: () => json<Item[]>('GET', '/items'),
   add: async (details: Details, picture: Blob) => {

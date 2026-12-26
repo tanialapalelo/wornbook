@@ -71,7 +71,14 @@ func (d Deps) logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, newCookie("", -1))
-	w.Header().Set("Clear-Site-Data", `"cache"`) // photos must not stay behind on a shared computer
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// forget lets the browser drop the photos it kept, so they do not stay behind
+// on a shared computer. The browser holds this answer back until its whole
+// cache is searched, which takes seconds: the page does not wait for it.
+func (d Deps) forget(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Clear-Site-Data", `"cache"`)
 	w.WriteHeader(http.StatusNoContent)
 }
 

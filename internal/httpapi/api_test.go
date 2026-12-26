@@ -153,7 +153,12 @@ func TestAccounts(t *testing.T) {
 	}
 	c.want(200, "GET", "/api/items", "")
 	old := *c.cookie
-	c.want(204, "POST", "/api/auth/logout", "")
+	if w := c.do("POST", "/api/auth/logout", "", nil); w.Code != 204 || w.Header().Get("Clear-Site-Data") != "" {
+		t.Errorf("logging out: %d, waits for the cache: %q", w.Code, w.Header().Get("Clear-Site-Data"))
+	}
+	if w := c.do("POST", "/api/auth/forget", "", nil); w.Code != 204 || w.Header().Get("Clear-Site-Data") != `"cache"` {
+		t.Errorf("the photos stay in the browser: %d %v", w.Code, w.Header())
+	}
 	c.cookie = &old
 	c.want(401, "GET", "/api/items", "") // the old cookie is dead on the server too
 	c.want(401, "POST", "/api/auth/login", `{"email":"a@example.com","password":"bukan-ini-ya"}`)
