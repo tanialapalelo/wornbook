@@ -3,7 +3,7 @@
 import { el } from './dom'
 import { t } from './lang'
 
-const THEMES = [['', t('Buku tempel', 'Pink scrapbook')], ['lapangan', t('Buku lapangan', 'Field notebook')]] as const
+const THEMES = [['', t('Buku tempel merah muda', 'Pink scrapbook')], ['lapangan', t('Buku tempel biru', 'Blue scrapbook')]] as const
 export type Theme = (typeof THEMES)[number][0]
 const root = document.documentElement
 
