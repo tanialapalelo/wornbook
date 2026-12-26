@@ -1,4 +1,5 @@
 import type { Item } from './api'
+import { visit } from './count'
 import { plus, today } from './dates'
 import { busy, el, problem, spread } from './dom'
 import { nameOf, t } from './lang'
@@ -17,6 +18,7 @@ export function openLaundry(room: Room) {
   const d = spread(t('Cucian', 'Laundry'),
     el('div', { className: 'halaman kiri' }, el('header', {}, el('h1', { className: 'judul' }, t('di cucian', 'in the wash')), count), lines, el('div', { className: 'aksi' }, clean)),
     el('div', { className: 'halaman kanan' }, el('h2', { className: 'pena' }, t('dipakai minggu ini, masuk cucian?', 'worn lately, wash it?')), hint, lately))
+  visit('/laundry')
   d.classList.add('cucian')
   const refocus = (id = 0) => (document.getElementById(`cuci-${id}`) ?? lines.querySelector('button') ?? d.querySelector<HTMLElement>('.tutup'))?.focus()
   d.querySelector<HTMLElement>('.tutup')?.focus() // not on the button that takes everything down

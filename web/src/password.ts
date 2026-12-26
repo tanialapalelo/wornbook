@@ -1,4 +1,5 @@
 import { api } from './api'
+import { count, visit } from './count'
 import { busy, dialog, el, say } from './dom'
 import { t } from './lang'
 
@@ -20,11 +21,13 @@ export function openPassword(email: string, settled: () => Promise<unknown>) {
     void busy(save, t('Menyimpan…', 'Saving…'), async () => {
       await settled()
       await api.changePassword(old.value, next.value)
+      count('password-changed')
       d.close()
       say(t('Kata sandi sudah diganti. Perangkat lain sudah dikeluarkan.', 'Password changed. Other devices are logged out.'))
     })
   }
   const d = dialog(t('Kata sandi', 'Password'), el('div', { className: 'isi biasa' },
     el('p', {}, t('Setelah diganti, semua perangkat lain harus masuk lagi dengan kata sandi baru.', 'Afterwards every other device has to log in again with the new password.')), form))
+  visit('/password')
   old.focus()
 }

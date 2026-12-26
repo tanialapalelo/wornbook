@@ -1,3 +1,4 @@
+import { count, routeOf } from './count'
 import { lang, t } from './lang'
 
 export type Kind = 'atasan' | 'bawahan' | 'terusan' | 'luaran' | 'sepatu' | 'tas' | 'kerudung' | 'perhiasan' | 'topi' | 'sabuk'
@@ -51,6 +52,10 @@ export interface Item extends Details {
 export interface Session {
   user: { email: string } | null
   features?: { tag: boolean; tryon: boolean }
+  /** The website in Umami, when visits are counted. */
+  count?: string
+  /** This browser was logged in, but that login is over. */
+  ended?: boolean
 }
 
 export class ApiError extends Error {
@@ -72,6 +77,7 @@ async function send(method: string, path: string, body?: BodyInit, type?: string
   }
   if (res.ok) return res
   if (res.status === 401 && !path.startsWith('/auth/')) onExpired()
+  if (res.status >= 500) count('request-failed', { route: `${method} ${routeOf(path)}`, status: res.status })
   const problem = await res.json().catch(() => null) as { message?: string } | null
   throw new ApiError(res.status, problem?.message ?? t('Ada yang salah. Coba lagi.', 'Something went wrong. Try again.'))
 }
@@ -93,13 +99,16 @@ let visit = 0
 export const newVisit = () => { visit = Date.now() }
 export const photoURL = (day: string) => `/api/days/${day}/photo?v=${visit}-${taken.get(day) ?? 0}`
 
+/** Drops the photos this browser kept. Slow with a full cache, so nobody waits for it. */
+export const forget = () => void send('POST', '/auth/forget', undefined, undefined, true).catch(() => {})
+
 export const api = {
   session: () => json<Session>('GET', '/auth/session'),
   login: (email: string, password: string) => json<Session>('POST', '/auth/login', { email, password }),
   signUp: (email: string, password: string, code: string) => json<Session>('POST', '/auth/signup', { email, password, code }),
   logout: async () => {
     await run('POST', '/auth/logout')
-    void send('POST', '/auth/forget', undefined, undefined, true).catch(() => {}) // slow with a full cache, so nobody waits for it
+    forget()
   },
 
   /** Ends every login of the account; this browser gets a new one. */

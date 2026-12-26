@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 )
 
@@ -31,7 +32,12 @@ type Config struct {
 	TryOnModel string
 	TryOnLimit int
 	TryOnTotal int
+
+	// CountID is the website in Umami; empty counts nothing.
+	CountID string
 }
+
+var uuid = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 // FromEnv builds a Config from environment variables. docs/deploy.md lists them.
 func FromEnv() (Config, error) {
@@ -48,12 +54,16 @@ func FromEnv() (Config, error) {
 		TagModel:     getenv("TAG_MODEL", "claude-sonnet-5-6"),
 		GeminiKey:    os.Getenv("GEMINI_API_KEY"),
 		TryOnModel:   getenv("TRYON_MODEL", "gemini-nano-banana-3"),
+		CountID:      os.Getenv("UMAMI_WEBSITE_ID"),
 	}
 	if c.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
 	}
 	if c.SignupCode != "" && len(c.SignupCode) < minSignupCode {
 		return Config{}, fmt.Errorf("SIGNUP_CODE must have at least %d characters", minSignupCode)
+	}
+	if c.CountID != "" && !uuid.MatchString(c.CountID) {
+		return Config{}, errors.New("UMAMI_WEBSITE_ID must be the id Umami shows for the website, such as 01234567-89ab-cdef-0123-456789abcdef")
 	}
 	for _, n := range []struct {
 		to       *int

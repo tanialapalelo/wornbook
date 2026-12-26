@@ -16,6 +16,7 @@ HTTP works on `localhost` only.
 | `TAG_DAILY_TOTAL`, `TRYON_DAILY_TOTAL` | no | The same for all accounts together. Default 300 and 30. |
 | `GEMINI_API_KEY` | no | Turns on "Coba di saya". Use a paid project: the free tier may use pictures to improve Google's products. |
 | `TRYON_MODEL`, `TRYON_DAILY_LIMIT` | no | Default `gemini-nano-banana-3`, 10 a day per account. |
+| `UMAMI_WEBSITE_ID` | no | Counts visits in your own Umami, see below. |
 | `PORT` | no | Default 8080. |
 
 Without the two API keys everything else works; the features stay hidden.
@@ -54,10 +55,53 @@ forecast stays away and the rest works.
    proxy_read_timeout 180s;
    ```
 
-   Behind a second proxy or a CDN, make sure the last `X-Forwarded-For` entry
-   is still the visitor's address.
+   Behind a CDN such as Cloudflare, `$remote_addr` is the CDN, and all visitors
+   would share one login limit. Tell nginx whom to believe, with one
+   `set_real_ip_from` for each range on <https://www.cloudflare.com/ips/>:
+
+   ```
+   set_real_ip_from 173.245.48.0/20;
+   # ... every other range ...
+   real_ip_header CF-Connecting-IP;
+   ```
+
+   Then `$remote_addr` is the visitor. Do not pass `CF-Connecting-IP` on
+   yourself: whoever reaches the server directly can invent it.
 5. Open the site, make your account, then empty `SIGNUP_CODE` and run the
    command from step 3 again if nobody else should join.
+
+## Counting visits
+
+Optional, with a [Umami](https://umami.is) of your own. The page sends its
+counts to `/count` on its own address, and the reverse proxy passes them on, so
+the Content-Security-Policy stays closed and no script of Umami is loaded.
+
+1. Add a website in Umami and put its id in `UMAMI_WEBSITE_ID`.
+2. In nginx, outside `server`:
+
+   ```
+   limit_req_zone $binary_remote_addr zone=wornbook_count:1m rate=60r/m;
+   ```
+
+   and inside it, with the local port of Umami:
+
+   ```
+   location = /count {
+       limit_except POST { deny all; }
+       client_max_body_size 2k;
+       limit_req zone=wornbook_count burst=20 nodelay;
+       limit_req_status 429;
+       proxy_pass http://127.0.0.1:<umami-port>/api/send;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       proxy_set_header X-Forwarded-For $remote_addr;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header CF-Connecting-IP $remote_addr;
+       proxy_set_header Cookie "";
+   }
+   ```
+
+Everything that can be counted is written out in `web/src/count.ts`.
 
 ## Updating and rolling back
 

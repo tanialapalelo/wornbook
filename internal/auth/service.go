@@ -129,7 +129,7 @@ func (s *Service) SignUp(ctx context.Context, email, password, code, ip string) 
 	if err != nil {
 		return Session{}, err
 	}
-	return s.startSession(ctx, user)
+	return s.startSession(ctx, userRow{User: user, passwordHash: hash})
 }
 
 // Login checks the password and starts a session. ip is the client address,
@@ -164,7 +164,7 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (Sessio
 	if !ok {
 		return Session{}, ErrInvalidCredentials
 	}
-	return s.startSession(ctx, row.User)
+	return s.startSession(ctx, row)
 }
 
 // ChangePassword replaces the password of a logged-in user who knows the
@@ -226,12 +226,12 @@ func (s *Service) UserForToken(ctx context.Context, token string) (User, error) 
 	return s.repo.userBySession(ctx, hashToken(token), s.now())
 }
 
-func (s *Service) startSession(ctx context.Context, user User) (Session, error) {
-	session, err := s.newSession(user)
+func (s *Service) startSession(ctx context.Context, user userRow) (Session, error) {
+	session, err := s.newSession(user.User)
 	if err != nil {
 		return Session{}, err
 	}
-	if err := s.repo.createSession(ctx, hashToken(session.Token), user.ID, session.Expires); err != nil {
+	if err := s.repo.createSession(ctx, hashToken(session.Token), user, session.Expires); err != nil {
 		return Session{}, err
 	}
 	// Best effort: a failed cleanup must not fail the login.

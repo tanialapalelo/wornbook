@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/tanialapalelo/lemari/internal/ai"
 	"github.com/tanialapalelo/lemari/internal/auth"
 	"github.com/tanialapalelo/lemari/internal/testdb"
@@ -163,6 +165,9 @@ func TestAccounts(t *testing.T) {
 		t.Errorf("weak cookie: %+v", c.cookie)
 	}
 	c.want(200, "GET", "/api/items", "")
+	if got := as("").want(200, "GET", "/api/auth/session", ""); strings.Contains(got, `"ended":true`) {
+		t.Errorf("a first visit is not an ended login: %s", got)
+	}
 	old := *c.cookie
 	if w := c.do("POST", "/api/auth/logout", "", nil); w.Code != 204 || w.Header().Get("Clear-Site-Data") != "" {
 		t.Errorf("logging out: %d, waits for the cache: %q", w.Code, w.Header().Get("Clear-Site-Data"))
@@ -226,6 +231,9 @@ func TestResettingAForgottenPassword(t *testing.T) {
 	if err != nil || len(password) < 20 {
 		t.Fatalf("password %q, err %v", password, err)
 	}
+	if got := a.want(200, "GET", "/api/auth/session", ""); !strings.Contains(got, `"ended":true`) {
+		t.Errorf("the page is not told to clear its photos: %s", got)
+	}
 	a.want(401, "GET", "/api/items", "")
 	a.want(401, "POST", "/api/auth/login", `{"email":"a@example.com","password":"kata-sandi-tes"}`)
 	a.want(200, "POST", "/api/auth/login", fmt.Sprintf(`{"email":"a@example.com","password":%q}`, password))
@@ -275,6 +283,40 @@ func TestReplacingAPhoto(t *testing.T) {
 	_ = json.Unmarshal([]byte(a.want(200, "GET", "/api/items", "")), &all)
 	if w := a.do("PUT", fmt.Sprintf("/api/items/%d/image", all[len(all)-1].ID), "image/png", m); w.Code != 404 {
 		t.Errorf("an example got another photo: %d", w.Code)
+	}
+}
+
+// A login that checked the old password just before it was changed must not
+// outlive the change. The open transaction holds that moment still.
+func TestALoginDuringAPasswordChange(t *testing.T) {
+	var db *pgxpool.Pool
+	as := setup(t, func(d *Deps) { db = d.DB.(*pgxpool.Pool) })
+	as("a@example.com")
+	tx, err := db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `UPDATE users SET password_hash = 'another'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `DELETE FROM sessions`); err != nil {
+		t.Fatal(err)
+	}
+	answer := make(chan int, 1)
+	go func() {
+		answer <- as("").do("POST", "/api/auth/login", "", []byte(`{"email":"a@example.com","password":"kata-sandi-tes"}`)).Code
+	}()
+	waitForLock(t, db, answer)
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-answer; got != 401 {
+		t.Errorf("logged in with the old password: %d", got)
+	}
+	var n int
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM sessions`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d logins left, err %v", n, err)
 	}
 }
 
@@ -585,6 +627,75 @@ func TestTryOn_PhotoDeletedMeanwhile(t *testing.T) {
 	c.do("PUT", "/api/body", "image/png", pic())
 	f.hook = func() { c.do("DELETE", "/api/body", "", nil) }
 	c.want(404, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, x))
+}
+
+// The picture shows clothes that are not there any more, so it is not kept.
+func TestTryOn_ClothesChangedMeanwhile(t *testing.T) {
+	for _, method := range []string{"PUT", "DELETE"} {
+		t.Run(method, func(t *testing.T) {
+			f := &fakeAI{}
+			var db *pgxpool.Pool
+			c := setup(t, func(d *Deps) { d.Fitter = f; db = d.DB.(*pgxpool.Pool) })("a@example.com")
+			x := c.add("Kemeja", "atasan")
+			c.do("PUT", "/api/body", "image/png", pic())
+			path := map[string]string{"PUT": fmt.Sprintf("/api/items/%d/image", x), "DELETE": fmt.Sprintf("/api/items/%d", x)}[method]
+			f.hook = func() {
+				if w := c.do(method, path, "image/png", pic()); w.Code >= 300 {
+					t.Errorf("%s: %d %s", method, w.Code, w.Body)
+				}
+			}
+			c.want(404, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, x))
+			var n int
+			if err := db.QueryRow(t.Context(), `SELECT count(*) FROM tryons`).Scan(&n); err != nil || n != 0 {
+				t.Errorf("%d pictures kept, err %v", n, err)
+			}
+		})
+	}
+}
+
+// Deleting a garment takes the user's row first and then the try-ons. A new
+// body photo has to take them in the same order, or the two block each other.
+func TestNewBodyPhotoWhileAGarmentIsDeleted(t *testing.T) {
+	var db *pgxpool.Pool
+	c := setup(t, func(d *Deps) { d.Fitter = &fakeAI{}; db = d.DB.(*pgxpool.Pool) })("a@example.com")
+	x := c.add("Kemeja", "atasan")
+	c.do("PUT", "/api/body", "image/png", pic())
+	c.want(200, "POST", "/api/tryon", fmt.Sprintf(`{"items":[%d]}`, x))
+	tx, err := db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM users FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	answer := make(chan int, 1)
+	go func() { answer <- c.do("PUT", "/api/body", "image/png", pic()).Code }()
+	waitForLock(t, db, answer)
+	if _, err := tx.Exec(t.Context(), `DELETE FROM tryons`); err != nil {
+		t.Fatalf("blocked each other: %v", err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-answer; got != 204 {
+		t.Errorf("new body photo: %d", got)
+	}
+}
+
+// waitForLock returns once a request waits for another transaction, or has answered.
+func waitForLock(t *testing.T, db *pgxpool.Pool, answer chan int) {
+	t.Helper()
+	for range 200 {
+		var waiting bool
+		if err := db.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting || len(answer) > 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func TestTag_LimitHoldsUnderParallelCalls(t *testing.T) {

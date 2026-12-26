@@ -1,4 +1,5 @@
 import { photoURL, type Saved } from './api'
+import { visit } from './count'
 import { dateName, dateOf, dayName, daysOf, FIRST_WEEK, lastWeek, monthName, monthShort, nextMonth, plus, today, weekday, type Day } from './dates'
 import { busy, el, problem, spread } from './dom'
 import { icon } from './icons'
@@ -29,6 +30,7 @@ export function openDiary(room: Room, start: Day, write = false) {
   const name = el('h1', { className: 'judul', aria: { live: 'polite' } })
   const grid = el('ol', { className: 'kalender' })
   const page = el('section', { className: 'halaman kanan', aria: { label: t('Satu hari', 'One day') } })
+  visit('/calendar')
   const d = spread(t('Kalender', 'Calendar'), el('div', { className: 'halaman kiri' },
     el('header', { className: 'bulan' }, name, home, back, on),
     el('div', { className: 'hari', aria: { hidden: 'true' } }, ...DAYS.map(n => el('span', {}, n.slice(0, 3)))), grid), page, () => {

@@ -1,3 +1,4 @@
+import { count, seconds } from './count'
 import { t } from './lang'
 import { bounds, SIDE } from './mask'
 
@@ -57,9 +58,10 @@ export async function cutOut(photo: HTMLCanvasElement): Promise<Blob | null> {
   const [small, sx] = canvas(SIDE, SIDE)
   sx.imageSmoothingQuality = 'high'
   sx.drawImage(photo, 0, 0, SIDE, SIDE)
-  const mask = await findGarment(sx.getImageData(0, 0, SIDE, SIDE).data)
-  const box = bounds(mask, SIDE, SIDE)
-  if (!box || box.w < 0.05 || box.h < 0.05) return null
+  const from = performance.now(), mask = await findGarment(sx.getImageData(0, 0, SIDE, SIDE).data)
+  const box = bounds(mask, SIDE, SIDE), found = !!box && box.w >= 0.05 && box.h >= 0.05
+  count('background-removed', { found, time: seconds(performance.now() - from) })
+  if (!found) return null
 
   const m = sx.createImageData(SIDE, SIDE)
   mask.forEach((v, i) => { m.data[i * 4 + 3] = v * 255 })

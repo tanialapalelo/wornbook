@@ -79,3 +79,8 @@ Deleting it deletes every try-on made from it.
 Photos and notes in the diary are stored in your account and go nowhere else.
 For the weather the server sends the name and rounded position of the city you
 chose to Open-Meteo, never your account or your own location.
+
+Whoever runs the server can count visits in their own Umami, without cookies:
+which screens and features are used, and how fast they are. Names, photos,
+notes, cities and emails are never part of it, and a browser that asks not to
+be tracked is not counted. [`web/src/count.ts`](web/src/count.ts) is all of it.

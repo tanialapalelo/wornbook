@@ -78,6 +78,7 @@ func serve(logger *slog.Logger) error {
 		TagLimit:   wardrobe.Limit{PerUser: cfg.TagLimit, Total: cfg.TagTotal},
 		TryOnLimit: wardrobe.Limit{PerUser: cfg.TryOnLimit, Total: cfg.TryOnTotal},
 		TrustProxy: cfg.TrustProxy,
+		CountID:    cfg.CountID,
 		Weather:    weather.New(&http.Client{Timeout: 8 * time.Second}, "", "", time.Now),
 	}
 	if cfg.AnthropicKey != "" {
