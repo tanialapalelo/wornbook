@@ -33,6 +33,7 @@ var english = map[string]string{
 	"Foto ini tidak bisa dibaca. Pakai JPEG atau PNG.":        "This photo could not be read. Use a JPEG or PNG.",
 	"Tidak ditemukan.":                                        "Not found.",
 	"Lemari sudah penuh. Hapus baju yang tidak dipakai dulu.": "The wardrobe is full. Remove clothes you no longer wear first.",
+	"Catatan ini sudah diubah di perangkat lain.":             "This note was changed on another device.",
 	"Tanggal ini sudah punya outfit.":                         "This date already has an outfit.",
 	"Jatah hari ini sudah habis. Coba lagi besok.":            "Today's limit is used up. Try again tomorrow.",
 	"Ada yang salah di server. Coba lagi.":                    "Something went wrong on the server. Try again.",

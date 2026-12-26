@@ -82,7 +82,14 @@ func TestNotesAndPhotos(t *testing.T) {
 	has(t, a.want(200, "GET", span, ""), `"first":"`+day+`"`)
 	has(t, b.want(200, "GET", span, ""), `"notes":[]`)
 	a.want(400, "PUT", at+"/note", `{"note":"`+strings.Repeat("a", 501)+`"}`)
-	a.want(400, "PUT", at+"/note", `{"note":"a\u0000"}`)
+	a.want(204, "PUT", at+"/note", `{"note":"a\u0000\u000bb"}`)
+	has(t, a.want(200, "GET", span, ""), `"note":"ab"`)
+	// A page that does not know the newest note cannot undo it.
+	a.want(409, "PUT", at+"/note", `{"note":"lama","was":"Makan siang"}`)
+	a.want(204, "PUT", at+"/note", `{"note":"ab","was":""}`) // the same text arriving twice
+	a.want(204, "PUT", at+"/note", `{"note":"ab c","was":"ab"}`)
+	b.want(204, "PUT", at+"/note", `{"note":"b","was":""}`)
+	b.want(204, "PUT", at+"/note", `{"note":"","was":"b"}`)
 	a.want(404, "PUT", "/api/days/kemarin/note", `{"note":"a"}`)
 
 	a.want(404, "GET", at+"/photo", "")
@@ -108,6 +115,18 @@ func TestNotesAndPhotos(t *testing.T) {
 	has(t, a.want(200, "GET", span, ""), `"note":"","photo":true`)
 	a.want(204, "DELETE", at+"/photo", "")
 	has(t, a.want(200, "GET", span, ""), `"notes":[]`)
+}
+
+func TestAsks(t *testing.T) {
+	a := &asks{}
+	for range maxAsks {
+		if !a.allow(1) {
+			t.Fatal("stopped too early")
+		}
+	}
+	if a.allow(1) || !a.allow(2) {
+		t.Fatal("the limit is per account")
+	}
 }
 
 func TestWeather(t *testing.T) {

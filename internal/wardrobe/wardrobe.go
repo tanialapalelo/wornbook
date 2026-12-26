@@ -58,6 +58,7 @@ var (
 	ErrFull     = errors.New("the wardrobe is full")
 	ErrLimit    = errors.New("daily limit reached")
 	ErrPlanned  = errors.New("the date already has an outfit")
+	ErrChanged  = errors.New("the note was changed elsewhere")
 )
 
 // InvalidError is a problem with what the user filled in.

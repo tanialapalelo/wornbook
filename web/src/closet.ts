@@ -46,7 +46,7 @@ export function openCloset(room: Room) {
     fetch(imageURL(item.id)).then(r => r.blob()).then(coloursIn).then(form.colours, () => {}) // only a help
     const save = el('button', { className: 'utama' }, t('Simpan', 'Save'))
     const wear = () => {
-      if (!item.washing) { room.wear(item); return d.close() }
+      if (!item.washing || room.done) { room.wear(item); return d.close() }
       room.wash([item.id], false).then(() => { room.wear(room.items.find(i => i.id === item.id)!); d.close() }, problem) // worn, so it is clean
     }
     const wash = el('button', { type: 'button' }, item.washing ? t('Sudah bersih', 'Clean again') : t('Masuk cucian', 'Put in the wash'))

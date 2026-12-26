@@ -18,14 +18,15 @@ export function openLaundry(room: Room) {
     el('div', { className: 'halaman kiri' }, el('header', {}, el('h1', { className: 'judul' }, t('di cucian', 'in the wash')), count), lines, el('div', { className: 'aksi' }, clean)),
     el('div', { className: 'halaman kanan' }, el('h2', { className: 'pena' }, t('dipakai minggu ini, masuk cucian?', 'worn lately, wash it?')), hint, lately))
   d.classList.add('cucian')
+  const refocus = (id = 0) => (document.getElementById(`cuci-${id}`) ?? lines.querySelector('button') ?? d.querySelector<HTMLElement>('.tutup'))?.focus()
   d.querySelector<HTMLElement>('.tutup')?.focus() // not on the button that takes everything down
 
   const move = (ids: number[], washing: boolean) => room.wash(ids, washing).then(draw)
   const piece = (i: Item, washing: boolean) => el('button', {
-    type: 'button', id: `cuci-${i.id}`, title: nameOf(i), aria: { label: washing ? t(`${nameOf(i)}, sudah bersih`, `${nameOf(i)}, clean again`) : t(`${nameOf(i)}, masuk cucian`, `${nameOf(i)}, put in the wash`) },
-    onclick: () => { move([i.id], washing).then(() => document.getElementById(`cuci-${i.id}`)?.focus(), problem) },
+    type: 'button', id: `cuci-${i.id}`, title: nameOf(i), aria: { label: washing ? t(`${nameOf(i)}, masuk cucian`, `${nameOf(i)}, put in the wash`) : t(`${nameOf(i)}, sudah bersih`, `${nameOf(i)}, clean again`) },
+    onclick: () => { move([i.id], washing).then(() => refocus(i.id), problem) },
   }, sticker(i))
-  clean.onclick = () => void busy(clean, t('Mengangkat jemuran…', 'Taking it all down…'), () => move(room.items.filter(i => i.washing).map(i => i.id), false))
+  clean.onclick = () => void busy(clean, t('Mengangkat jemuran…', 'Taking it all down…'), () => move(room.items.filter(i => i.washing).map(i => i.id), false).then(() => refocus()))
 
   function draw() {
     const wash = room.items.filter(i => i.washing), recent = room.items.filter(i => !i.washing && worn.has(i.id))

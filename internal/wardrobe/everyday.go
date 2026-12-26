@@ -109,17 +109,34 @@ func (s *Service) notes(ctx context.Context, user int64, from, to time.Time) ([]
 	return pgx.AppendRows([]Note{}, rows, pgx.RowToStructByPos[Note])
 }
 
-// SetNote writes about a day; an empty text removes what was there.
-func (s *Service) SetNote(ctx context.Context, user int64, day time.Time, note string) error {
+// SetNote writes about a day; an empty text removes what was there. With was
+// it only replaces that text, so an old page cannot undo a newer note.
+func (s *Service) SetNote(ctx context.Context, user int64, day time.Time, note string, was *string) error {
 	if _, err := s.cleanDay(day, nil); err != nil {
 		return err
 	}
-	note = strings.TrimSpace(strings.ReplaceAll(note, "\r\n", "\n"))
-	odd := func(r rune) bool { return r == utf8.RuneError || (unicode.IsControl(r) && r != '\n' && r != '\t') }
-	if utf8.RuneCountInString(note) > maxNote || strings.ContainsFunc(note, odd) {
+	note = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == utf8.RuneError || (unicode.IsControl(r) && r != '\n' && r != '\t') {
+			return -1 // pasted along from elsewhere
+		}
+		return r
+	}, note))
+	if utf8.RuneCountInString(note) > maxNote {
 		return InvalidError("catatan paling panjang 500 huruf")
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if was != nil {
+			if err := lock(ctx, tx, user); err != nil {
+				return err
+			}
+			var now string
+			if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT note FROM day_notes WHERE user_id = $1 AND day = $2), '')`, user, day).Scan(&now); err != nil {
+				return err
+			}
+			if now != *was && now != note {
+				return ErrChanged
+			}
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO day_notes (user_id, day, note) VALUES ($1, $2, $3)
 			ON CONFLICT (user_id, day) DO UPDATE SET note = excluded.note`, user, day, note); err != nil {
 			return err

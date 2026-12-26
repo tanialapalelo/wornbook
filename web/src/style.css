@@ -98,7 +98,8 @@ small{font-size:14px;color:var(--teks2)}
 .catatan{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin-top:8px;flex:none}
 .catatan>p{flex:1 0 100%;order:-1}
 #catat{flex:1 0 150px;min-width:0;display:flex;align-items:center;gap:12px;min-height:44px;padding:0;text-align:left;font-size:25px}
-#catat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 4px 0 2px}
+#catat small{flex:none}
+#catat span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 4px 0 2px}
 #catat img{width:44px;height:44px;object-fit:cover;border:3px solid #fff;box-shadow:0 1px 3px rgb(90 30 45/.4)}
 .kosong .kanan>*{visibility:hidden}
 nav button>.ikon{display:none}

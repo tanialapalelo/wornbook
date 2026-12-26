@@ -54,12 +54,14 @@ type Deps struct {
 	TrustProxy bool
 
 	uploads *turns
+	asks    *asks
 }
 
 // New returns the root handler: /api/* for the API, everything else for the
 // embedded web app.
 func New(d Deps) http.Handler {
 	d.uploads = &turns{users: map[int64]*turn{}}
+	d.asks = &asks{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", d.health)
 	mux.HandleFunc("POST /api/auth/signup", d.signUp)
@@ -162,6 +164,8 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found", "Tidak ditemukan.")
 	case errors.Is(err, wardrobe.ErrFull):
 		writeError(w, http.StatusConflict, "full", "Lemari sudah penuh. Hapus baju yang tidak dipakai dulu.")
+	case errors.Is(err, wardrobe.ErrChanged):
+		writeError(w, http.StatusConflict, "changed", "Catatan ini sudah diubah di perangkat lain.")
 	case errors.Is(err, wardrobe.ErrPlanned):
 		writeError(w, http.StatusConflict, "planned", "Tanggal ini sudah punya outfit.")
 	case errors.Is(err, wardrobe.ErrLimit):

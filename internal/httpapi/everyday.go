@@ -58,13 +58,14 @@ func (d Deps) removeFavourite(w http.ResponseWriter, r *http.Request) {
 
 func (d Deps) setNote(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Note string `json:"note"`
+		Note string  `json:"note"`
+		Was  *string `json:"was"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
 	if day, ok := d.pathDay(w, r); ok {
-		d.done(w, r, d.Wardrobe.SetNote(r.Context(), userID(r), day, in.Note))
+		d.done(w, r, d.Wardrobe.SetNote(r.Context(), userID(r), day, in.Note, in.Was))
 	}
 }
 
@@ -138,7 +139,7 @@ func (d Deps) findPlace(w http.ResponseWriter, r *http.Request) {
 	if w.Header().Get("Content-Language") == "en" {
 		lang = "en"
 	}
-	if d.Weather != nil {
+	if d.Weather != nil && d.asks.allow(userID(r)) {
 		if places, err := d.Weather.Search(r.Context(), name, lang); err == nil {
 			writeJSON(w, http.StatusOK, places)
 			return
@@ -152,6 +153,10 @@ func (d Deps) findPlace(w http.ResponseWriter, r *http.Request) {
 func (d Deps) setPlace(w http.ResponseWriter, r *http.Request) {
 	var in wardrobe.Place
 	if readJSON(w, r, &in) {
+		if in.Name != "" && !d.asks.allow(userID(r)) { // each new place is a forecast to fetch
+			writeError(w, http.StatusTooManyRequests, "weather", "Kotanya tidak bisa dicari sekarang. Coba lagi nanti.")
+			return
+		}
 		d.done(w, r, d.Wardrobe.SetPlace(r.Context(), userID(r), in))
 	}
 }
