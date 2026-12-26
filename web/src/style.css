@@ -1,11 +1,7 @@
 @font-face{font-family:Lora;src:url(./fonts/lora-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:Lora;src:url(./fonts/lora-500.woff2) format("woff2");font-weight:500;font-display:swap}
 @font-face{font-family:"La Belle Aurore";src:url(./fonts/la-belle-aurore.woff2) format("woff2");font-display:swap}
-/* Drawn smaller than the other pen, so it is enlarged here and not at every size below. */
-@font-face{font-family:"Reenie Beanie";src:url(./fonts/reenie-beanie.woff2) format("woff2");font-display:swap;size-adjust:120%}
-@font-face{font-family:"Hanken Grotesk";src:url(./fonts/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{
-  --huruf:Lora,Georgia,serif;
   --kertas:#fffdf8;--angkat:#f9e9e6;--garis:#d9b9b5;--sampul:#d995a0;
   --teks:#4a2432;--teks2:#6b4a52;--tinta:#a3244c;
   --pena:"La Belle Aurore",cursive;
@@ -16,22 +12,19 @@
   --garis-pena:url(./pena/garis.svg);--lingkar-pena:url(./pena/lingkar.svg);--kiri-pena:url(./pena/kiri.svg);--atas-pena:url(./pena/atas.svg);--tali-pena:url(./pena/tali.svg);
   --gerak:140ms cubic-bezier(.22,1,.36,1);
 }
-/* The field notebook: bound in the checked shirt of the example clothes, blue pen, nothing drawn around the words. */
+/* The blue scrapbook: the same book in blue. It is stored as "lapangan", its first name, so a saved choice keeps working. */
 :root[data-tema=lapangan]{
-  --huruf:"Hanken Grotesk",system-ui,sans-serif;
-  --kertas:#fbfcfd;--angkat:#e6ebf2;--garis:#c6cfdb;--sampul:#1f2d38;
-  --teks:#222a36;--teks2:#515c6c;--tinta:#1f3f7a;
-  --pena:"Reenie Beanie",cursive;
-  --titik:var(--kertas) radial-gradient(circle,#dbe1e9 .7px,transparent 1px) 0 0/16px 16px;
-  --baca:var(--kertas); /* lists are read on plain paper */
-  --kain-sampul:url(./pena/lapangan/kain.webp);
-  --tinta2:#152c58;--sentuh:#d6deea;--tepi:#7f8ca0;--isian:#7f8ca0;--pudar:#64748f;--lembar:#dfe5ec;
-  --bayang:30 40 60;--lipat:50 65 90;--gelap:20 28 40;
-  --garis-pena:linear-gradient(transparent calc(100% - 2px),var(--tinta) 0);--lingkar-pena:linear-gradient(#d3dff2,#d3dff2);--tali-pena:url(./pena/lapangan/tali.svg);
+  --angkat:#e7ecf3;--garis:#bcc7d6;--sampul:#8ea6c4;
+  --teks:#26324a;--teks2:#505d74;--tinta:#27467f;
+  --titik:var(--kertas) radial-gradient(circle,#ccd2da .7px,transparent 1px) 0 0/15px 15px;
+  --tinta2:#1a3362;--sentuh:#d9e2ee;--tepi:#8595ae;--isian:#8391a8;--pudar:#64748f;--lembar:#e6e6e2;
+  --pita:#1f3a6b;--pita2:#3f64a3;--kain:#6d8fc0;
+  --bayang:35 45 70;--lipat:70 85 115;--gelap:30 40 62;
+  --garis-pena:url(./pena/biru/garis.svg);--lingkar-pena:url(./pena/biru/lingkar.svg);--kiri-pena:url(./pena/biru/kiri.svg);--atas-pena:url(./pena/biru/atas.svg);--tali-pena:url(./pena/biru/tali.svg);
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{background:var(--sampul);color:var(--teks);font:16px/1.4 var(--huruf);-webkit-tap-highlight-color:transparent}
+body{background:var(--sampul);color:var(--teks);font:16px/1.4 Lora,Georgia,serif;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 button,select,input{font:inherit;color:inherit}
 button,select{background:none;border:0;cursor:pointer}
@@ -94,7 +87,7 @@ small{font-size:14px;color:var(--teks2)}
 .tema button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0}
 .tema [aria-pressed=true] span{background:var(--garis-pena) 0 100%/100% 7px no-repeat;padding-bottom:4px;margin-bottom:-4px}
 .sampul{flex:none;width:18px;height:24px;border-radius:2px 3px 3px 2px;background:linear-gradient(90deg,#8c1c3f 4px,#d995a0 4px)}
-.sampul.lapangan{background:url(./pena/lapangan/kain.webp) 0 0/72px}
+.sampul.lapangan{background:linear-gradient(90deg,#1f3a6b 4px,#8ea6c4 4px)}
 #menu .tema{border-bottom:1px solid var(--garis);padding:4px 0}
 #menu button{display:block;width:100%;min-height:44px;padding:0;text-align:left}
 #menu .tema button{display:flex}
@@ -129,7 +122,7 @@ small{font-size:14px;color:var(--teks2)}
 .catatan{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin-top:8px;flex:none}
 .catatan>p{flex:1 0 100%;order:-1}
 #catat{flex:1 0 150px;min-width:0;display:flex;align-items:center;gap:12px;min-height:44px;padding:0;text-align:left;font-size:25px}
-#catat small{flex:none;font-family:var(--huruf);font-size:13px;color:var(--teks2)}
+#catat small{flex:none;font-family:Lora,Georgia,serif;font-size:13px;color:var(--teks2)}
 #catat span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 4px 0 2px}
 #catat img{width:44px;height:44px;object-fit:cover;border:3px solid #fff;box-shadow:0 1px 3px rgb(var(--bayang)/.4)}
 .kosong .kanan>*{visibility:hidden}
@@ -193,7 +186,7 @@ nav .susunan{flex:1;min-height:0;max-width:100%;align-self:center}
 .rekap .libur{display:grid;place-items:center;font-size:20px;line-height:1}
 
 /* jendela */
-dialog{width:min(1040px,calc(100vw - 48px));height:min(840px,calc(100dvh - 48px));max-width:none;max-height:none;border:0;padding:0;border-radius:5px;color:inherit;background:var(--baca,var(--titik));box-shadow:0 12px 32px rgb(var(--gelap)/.3)}
+dialog{width:min(1040px,calc(100vw - 48px));height:min(840px,calc(100dvh - 48px));max-width:none;max-height:none;border:0;padding:0;border-radius:5px;color:inherit;background:var(--titik);box-shadow:0 12px 32px rgb(var(--gelap)/.3)}
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgb(var(--gelap)/.45)}
 dialog>header{display:flex;align-items:center;justify-content:space-between;padding:20px 16px 8px 24px}
@@ -534,25 +527,3 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
   .kepala .pena{font-size:22px}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
-
-/* The field notebook leaves out the label, the ribbon, the arrows and the circles. */
-[data-tema=lapangan]{
-  body,dialog.buku{background:var(--sampul) var(--kain-sampul) 0 0/300px}
-  .buku::after{width:1px;margin:14px 0;background:rgb(var(--lipat)/.35);clip-path:none}
-  .merek{margin-top:0;padding:0;font-size:36px;color:var(--tinta);background:none;box-shadow:none}
-  .kepala .merek{align-self:center}
-  .judul{padding-bottom:4px;background:none}
-  .sebut::before{display:none}
-  .lekat[aria-pressed=true]::after{display:none}
-  .lekat[aria-pressed=true] img{filter:drop-shadow(1.6px 0 0 #fff) drop-shadow(-1.6px 0 0 #fff) drop-shadow(0 1.6px 0 #fff) drop-shadow(0 -1.6px 0 #fff) drop-shadow(1.6px 0 0 var(--tinta)) drop-shadow(-1.6px 0 0 var(--tinta)) drop-shadow(0 1.6px 0 var(--tinta)) drop-shadow(0 -1.6px 0 var(--tinta))}
-  nav [aria-current=true]{background:var(--lingkar-pena)}
-  nav [aria-current=true]>span:first-child{background:none}
-  .kalender [aria-pressed=true] b{border-radius:4px}
-  .acara [aria-pressed=true],.rak [aria-pressed=true] .foto{border-radius:6px}
-}
-@media(min-width:1101px) and (min-height:700px){
-  [data-tema=lapangan] .buku{padding:24px}
-  [data-tema=lapangan] .buku::after{margin:24px 0}
-  [data-tema=lapangan] dialog.buku>.tutup{right:40px;top:38px}
-}
-@media(max-width:860px) and (orientation:portrait){[data-tema=lapangan] dialog.buku{background:var(--titik)}}

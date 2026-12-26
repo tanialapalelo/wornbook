@@ -8,7 +8,7 @@ import { theme } from './theme'
 import { kindFrom, label, OCCASIONS, occasionsOf } from './rules'
 
 let groups = 0
-/** In the field notebook the dress and the headscarf come last instead of in between. */
+/** In the blue scrapbook the dress and the headscarf come last instead of in between. */
 const LATE: Kind[] = ['terusan', 'kerudung']
 const kinds = () => (theme() === 'lapangan' ? [...KIND_NAMES.filter(([k]) => !LATE.includes(k)), ...KIND_NAMES.filter(([k]) => LATE.includes(k))] : KIND_NAMES)
 /** Words to choose from, underlined by hand when chosen. */
