@@ -244,9 +244,9 @@ dialog>header h1{font-size:38px}
 .bawah{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
 .satu{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:32px;align-items:start}
 .satu>div{display:grid;gap:20px}
-.masuk label{display:grid;gap:4px;font-size:14px;font-weight:500}
-.masuk input,.baru input{font-size:16px;font-weight:400;width:100%;min-height:48px;border:0;border-bottom:1px solid var(--isian);background:none;padding:0 2px;border-radius:0}
-.nama input:focus-visible,.masuk input:focus-visible,.baru input:focus-visible{outline:0;border-bottom-color:var(--tinta);box-shadow:0 2px 0 var(--tinta)}
+.masuk label,.sandi label{display:grid;gap:4px;font-size:14px;font-weight:500}
+.masuk input,.baru input,.sandi input:not([type=checkbox]){font-size:16px;font-weight:400;width:100%;min-height:48px;border:0;border-bottom:1px solid var(--isian);background:none;padding:0 2px;border-radius:0}
+.nama input:focus-visible,.masuk input:focus-visible,.baru input:focus-visible,.sandi input:not([type=checkbox]):focus-visible{outline:0;border-bottom-color:var(--tinta);box-shadow:0 2px 0 var(--tinta)}
 /* What is written next to a garment. */
 .keterangan{display:grid;gap:18px;align-content:start}
 .nama{display:grid;font-size:14px;color:var(--teks2)}
@@ -365,6 +365,9 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
 .biasa .baris>.tautan{margin-left:8px}
 .biasa .baris small{display:block;color:var(--teks2)}
 .biasa select{min-height:48px;flex:1;min-width:0;max-width:220px;font-weight:500;padding:0 4px;color:var(--tinta);text-overflow:ellipsis}
+.biasa .sandi{max-width:400px}
+.sandi label{width:100%}
+.sandi .lihat{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:400}
 .baru{display:flex;gap:8px;align-items:end;max-width:480px}
 .baru label{flex:1;min-width:0;display:grid;gap:4px;font-size:14px;font-weight:500}
 .usul{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}

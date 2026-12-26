@@ -46,10 +46,16 @@ func (r repository) createUser(ctx context.Context, email, passwordHash string) 
 
 // userByEmail returns errNoUser when there is no such account.
 func (r repository) userByEmail(ctx context.Context, email string) (userRow, error) {
+	return r.user(ctx, `SELECT id, email, password_hash FROM users WHERE email = $1`, email)
+}
+
+func (r repository) userByID(ctx context.Context, id int64) (userRow, error) {
+	return r.user(ctx, `SELECT id, email, password_hash FROM users WHERE id = $1`, id)
+}
+
+func (r repository) user(ctx context.Context, query string, key any) (userRow, error) {
 	var u userRow
-	err := r.db.QueryRow(ctx,
-		`SELECT id, email, password_hash FROM users WHERE email = $1`, email).
-		Scan(&u.ID, &u.Email, &u.passwordHash)
+	err := r.db.QueryRow(ctx, query, key).Scan(&u.ID, &u.Email, &u.passwordHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return userRow{}, errNoUser
 	}
@@ -57,6 +63,30 @@ func (r repository) userByEmail(ctx context.Context, email string) (userRow, err
 		return userRow{}, fmt.Errorf("select user: %w", err)
 	}
 	return u, nil
+}
+
+// changePassword stores the new hash and swaps every login of the user for one
+// new login, all or nothing. It returns ErrInvalidCredentials when the password
+// is no longer the one in old.
+func (r repository) changePassword(ctx context.Context, old userRow, hash string, tokenHash []byte, expires time.Time) error {
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		done, err := tx.Exec(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3`, hash, old.ID, old.passwordHash)
+		if err != nil {
+			return err
+		}
+		if done.RowsAffected() == 0 {
+			return ErrInvalidCredentials
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, old.ID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`, tokenHash, old.ID, expires)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("change password: %w", err)
+	}
+	return nil
 }
 
 func (r repository) createSession(ctx context.Context, tokenHash []byte, userID int64, expires time.Time) error {

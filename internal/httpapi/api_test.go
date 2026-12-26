@@ -170,6 +170,59 @@ func TestAccounts(t *testing.T) {
 	c.want(429, "POST", "/api/auth/login", `{"email":"a@example.com","password":"kata-sandi-tes"}`)
 }
 
+func TestChangingThePassword(t *testing.T) {
+	as := setup(t, nil)
+	laptop, other := as("a@example.com"), as("b@example.com")
+	phone := as("")
+	phone.want(200, "POST", "/api/auth/login", `{"email":"a@example.com","password":"kata-sandi-tes"}`)
+	change := func(status int, old, new string) string {
+		t.Helper()
+		return laptop.want(status, "PUT", "/api/password", fmt.Sprintf(`{"old":%q,"new":%q}`, old, new))
+	}
+	change(403, "bukan-ini-ya", "kata-sandi-baru")
+	change(400, "kata-sandi-tes", "pendek")
+	change(400, "kata-sandi-tes", strings.Repeat("a", 129))
+	change(400, "kata-sandi-tes", "kata-sandi-tes")
+	phone.want(200, "GET", "/api/items", "") // a refused change logs nobody out
+
+	stolen := *laptop.cookie
+	change(204, "kata-sandi-tes", "kata-sandi-baru")
+	laptop.want(200, "GET", "/api/items", "")
+	other.want(200, "GET", "/api/items", "")
+	phone.want(401, "GET", "/api/items", "")
+	if laptop.cookie.Value == stolen.Value || !laptop.cookie.HttpOnly || !laptop.cookie.Secure {
+		t.Errorf("the login was not replaced by a safe one: %+v", laptop.cookie)
+	}
+	phone.cookie = &stolen
+	phone.want(401, "GET", "/api/items", "")
+	phone.want(401, "POST", "/api/auth/login", `{"email":"a@example.com","password":"kata-sandi-tes"}`)
+	phone.want(200, "POST", "/api/auth/login", `{"email":"a@example.com","password":"kata-sandi-baru"}`)
+	other.want(200, "POST", "/api/auth/login", `{"email":"b@example.com","password":"kata-sandi-tes"}`)
+
+	for range 8 {
+		laptop.do("PUT", "/api/password", "", []byte(`{"old":"tebak-tebak","new":"kata-sandi-lain"}`))
+	}
+	change(429, "kata-sandi-baru", "kata-sandi-lain") // guessing with a stolen login stops here
+}
+
+// Of two changes at once only one can win, and only its login stays.
+func TestTwoPasswordChangesAtOnce(t *testing.T) {
+	as := setup(t, nil)
+	a := as("a@example.com")
+	b := &client{t: t, h: a.h, cookie: a.cookie}
+	codes := make([]int, 2)
+	var wg sync.WaitGroup
+	for i, c := range []*client{a, b} {
+		wg.Go(func() {
+			codes[i] = c.do("PUT", "/api/password", "", fmt.Appendf(nil, `{"old":"kata-sandi-tes","new":"kata-sandi-%d-baru"}`, i)).Code
+		})
+	}
+	wg.Wait()
+	if (codes[0] == 204) == (codes[1] == 204) {
+		t.Errorf("exactly one change should win: %v", codes)
+	}
+}
+
 func TestSignupClosedWithoutACode(t *testing.T) {
 	db := testdb.New(t)
 	s, err := auth.New(db, auth.Options{})
@@ -187,7 +240,7 @@ func TestEveryRouteNeedsALogin(t *testing.T) {
 	for _, r := range []string{
 		"GET /api/items", "POST /api/items", "PUT /api/items/1", "DELETE /api/items/1", "GET /api/items/1/image",
 		"POST /api/samples", "DELETE /api/samples", "POST /api/tag", "GET /api/outfits", "PUT /api/outfits/2026-12-25", "PUT /api/week", "PUT /api/days/2026-12-25",
-		"GET /api/body", "PUT /api/body", "DELETE /api/body", "POST /api/tryon", "GET /api/tryon/1/image", "GET /api/anything",
+		"GET /api/body", "PUT /api/body", "DELETE /api/body", "POST /api/tryon", "GET /api/tryon/1/image", "PUT /api/password", "GET /api/anything",
 	} {
 		method, path, _ := strings.Cut(r, " ")
 		c.want(401, method, path, "")

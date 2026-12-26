@@ -98,6 +98,9 @@ export const api = {
     void send('POST', '/auth/forget', undefined, undefined, true).catch(() => {}) // slow with a full cache, so nobody waits for it
   },
 
+  /** Ends every login of the account; this browser gets a new one. */
+  changePassword: (old: string, next: string) => run('PUT', '/password', { old, new: next }),
+
   items: () => json<Item[]>('GET', '/items'),
   add: async (details: Details, picture: Blob) => {
     const form = new FormData()
