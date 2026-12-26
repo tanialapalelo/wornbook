@@ -98,7 +98,7 @@ small{font-size:14px;color:var(--teks2)}
 .catatan{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin-top:8px;flex:none}
 .catatan>p{flex:1 0 100%;order:-1}
 #catat{flex:1 0 150px;min-width:0;display:flex;align-items:center;gap:12px;min-height:44px;padding:0;text-align:left;font-size:25px}
-#catat small{flex:none}
+#catat small{flex:none;font-family:Lora,serif;font-size:13px;color:var(--teks2)}
 #catat span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 4px 0 2px}
 #catat img{width:44px;height:44px;object-fit:cover;border:3px solid #fff;box-shadow:0 1px 3px rgb(90 30 45/.4)}
 .kosong .kanan>*{visibility:hidden}
@@ -389,6 +389,7 @@ dialog.buku>.tutup{position:absolute;right:30px;top:28px;z-index:2}
   .coba>img{max-height:60dvh}
   .rak{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cetak{order:0}
+  #catat.tertulis{flex-basis:100%}
   nav button>span>.ikon{display:none}
   .diari .bulan{padding-right:44px;min-height:48px;gap:0}
   .diari .bulan .judul{font-size:clamp(23px,7.6vw,31px);white-space:nowrap;margin:8px auto 0 0}

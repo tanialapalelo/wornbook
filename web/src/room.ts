@@ -685,7 +685,7 @@ export async function openRoom(app: HTMLElement, session: Session, onLogout: () 
     const gone = now?.gone.map(name => nameOf({ name, sample: true })).join(', ')
     const on = date(day), diary = room.notes.get(on), late = room.drafts.get(on), draft = late?.note ?? diary?.note
     const dirty = now && on >= today() ? Object.values(outfitOf(day)).filter(i => i.washing) : []
-    past.replaceChildren(el('button', { type: 'button', id: 'catat', className: 'pena', onclick: () => openDiary(room, on, !draft) },
+    past.replaceChildren(el('button', { type: 'button', id: 'catat', className: draft ? 'pena tertulis' : 'pena', onclick: () => openDiary(room, on, !draft) },
       !!diary?.photo && el('img', { src: photoURL(on), alt: t('Foto hari ini', 'Photo of this day') }), el('span', {}, draft || (diary?.photo ? t('tulis sesuatu', 'write something') : on > today() ? t('tulis pengingat', 'write a reminder') : t('tulis catatan', 'write a note'))),
       !!late && el('small', {}, t('belum tersimpan', 'not saved yet'))))
     if (dirty.length) past.append(el('p', {}, t(`Masih di cucian: ${dirty.map(nameOf).join(', ')}.`, `Still in the wash: ${dirty.map(nameOf).join(', ')}.`)))
