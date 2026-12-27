@@ -1,40 +1,72 @@
 # Wornbook
 
-A wardrobe in a scrapbook. Photograph your clothes, turn them into stickers, and
-put together the outfits for a week on the pages of a planner. The interface is in
-English or Indonesian. It was first called Lemari, Indonesian for wardrobe; the
-Go module and the local database still use that name.
+![An outfit for Tuesday on the left page, the week and other clothes on the right](docs/images/day.webp)
 
-- **Add clothes**: the background is removed in the browser, on your device. The
-  colours are read from the photo and the type follows from the name.
-- **The book**: the left page has the outfit of one day, the right page the week
-  and everything else that suits. Tap a sticker to change it, lock what you like
-  and shuffle the rest. A lock belongs to that one piece. Clothes marked too small stay out of the way, and what you wore
-  least this week comes first.
-- **Accessories**: up to two bags and four pieces of jewellery, a headscarf, hat
-  and belt can go with any outfit.
-- **Favourites**: the heart keeps an outfit to wear again on another day.
-- **Laundry**: clothes in the wash hang on a line and are not offered until they
-  are clean again.
-- **Weather** (optional): choose a city and every day up to two weeks ahead shows
-  its forecast. The shuffle picks outerwear more often when it is cold or rainy.
-- **Occasions**: office, casual and weddings to start with; add your own and tick
-  the clothes that suit it.
-- **The usual week**: say once what each weekday is for, or that it needs no
-  outfit (Plan days). Every date can still be different: the office this Saturday,
-  casual the next.
-- **The calendar is a diary**: outfits are kept by date, for as long as you like.
-  See a whole month, and write a note or stick in a photo for each day.
-- **Two themes**: a pink scrapbook or a blue one. Choose in the
-  menu or on the login page; each device remembers its own.
-- **Try on** (optional): draws the outfit on your own photo with Google
-  Gemini. Needs an API key and costs a few cents per picture.
-- **Automatic details** (optional): Claude names and sorts new clothes.
+I wanted to know what is in my wardrobe, what still fits, and what to wear to the
+office or anywhere else. So I made a scrapbook of it: photograph a piece once, and
+it becomes a sticker to plan the week with.
 
-- **Accounts**: with a code from you, or open to everyone with a confirmed email.
-  Deleting an account deletes everything in it.
+It runs in the browser on a phone or a computer, in English or Indonesian, on a
+server of your own.
+
+## What it does
+
+### Plan a week
+
+![Seven outfits, clothes not worn this week and notes](docs/images/week.webp)
+
+- Every day gets an outfit: top and bottom or a dress, shoes, a layer over it, up
+  to two bags and four pieces of jewellery, a headscarf, hat and belt.
+- Tap a sticker to change it. Lock what you like and shuffle the rest.
+- Say once what each weekday is for: office, casual, a wedding or an occasion of
+  your own. Any date can differ, so this Saturday can be the office and the next
+  one casual.
+- What you wore least this week is offered first. Clothes that are too small stay
+  out of the way.
+- Press the heart to keep an outfit for another day.
+- Choose a city to see the forecast for each day. The shuffle picks a jacket more
+  often when it is cold or rainy.
+
+### Look back
+
+![December with an outfit on most days, one day open with its note](docs/images/calendar.webp)
+
+The calendar keeps what you wore for as long as you like. Each day has room for a
+note and a photo.
+
+### Keep track of the laundry
+
+![Clothes pegged to a washing line](docs/images/laundry.webp)
+
+Clothes in the wash hang on a line and are not offered until they are clean.
+
+### Add clothes
+
+Take a photo or choose one. The background is removed on your own device, the
+colours are read from the picture and the type follows from the name. Search the
+wardrobe by name, colour or occasion, and note whether a piece still fits.
+
+### Pink or blue, large or small
+
+| | |
+|---|---|
+| ![The week on a phone, pink](docs/images/phone.webp) | ![One outfit on a phone, blue](docs/images/phone-blue.webp) |
+
+![The blue scrapbook on a computer](docs/images/blue.webp)
+
+### With an API key
+
+These two are off until you add a key, and they cost money to use.
+
+- **Try on** draws the outfit on a photo of you, with Google Gemini. A picture
+  costs a few cents.
+- **Automatic details** names and sorts new clothes, with Claude.
+
+The clothes in these pictures are the examples that come with the app.
 
 ## Run it
+
+You need Docker.
 
 ```sh
 docker compose up -d --build --wait
@@ -44,10 +76,17 @@ Open http://localhost:8092 and make an account with the code
 `lemari-di-laptop`. "Women's clothes" or "Men's clothes" fills
 the wardrobe with 18 examples.
 
-To try the optional features, set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in
-the shell before that command.
+To try the features that need a key, set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`
+in the shell before that command.
+
+To put it online, follow [docs/deploy.md](docs/deploy.md). Sign-up can need a code
+from you, or be open to everyone with a confirmed email.
 
 ## Work on it
+
+A Go server with Postgres, and a TypeScript page without a framework, in one
+Docker image. The app was first called Lemari, Indonesian for wardrobe; the Go
+module and the local database still use that name.
 
 ```sh
 docker compose up -d --wait          # server and database
@@ -70,7 +109,8 @@ Turn on the commit check once: `git config core.hooksPath .githooks`.
 
 [docs/deploy.md](docs/deploy.md) covers settings, deployment and backup.
 [SECURITY.md](SECURITY.md) says how to report a problem.
-[THIRD_PARTY.md](THIRD_PARTY.md) credits the model and the sample photos.
+[THIRD_PARTY.md](THIRD_PARTY.md) credits the model, the sample photos, the
+icons and the fonts.
 
 ## Privacy
 
@@ -91,3 +131,8 @@ Whoever runs the server can count visits in their own Umami, without cookies:
 which screens and features are used, and how fast they are. Names, photos,
 notes, cities and emails are never part of it, and a browser that asks not to
 be tracked is not counted. [`web/src/count.ts`](web/src/count.ts) is all of it.
+
+## License
+
+[MIT](LICENSE). The third-party work in [THIRD_PARTY.md](THIRD_PARTY.md) keeps
+its own license.

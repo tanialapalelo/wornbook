@@ -1,5 +1,8 @@
 # Third-party work in this repository
 
+The [MIT License](LICENSE) covers this project's own code and drawings. The
+work below keeps its own license.
+
 - **U²-Net (`web/src/model/u2netp.onnx`)**, the small model that finds the
   garment on a photo. Copyright its authors (Xuebin Qin and others),
   [xuebinqin/U-2-Net](https://github.com/xuebinqin/U-2-Net), Apache License 2.0
@@ -16,5 +19,6 @@
   ([licenses/lucide.txt](licenses/lucide.txt)).
 - **Weather data**, from [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0,
   free for non-commercial use. Fetched while running, not part of the repository.
-- **Fonts (`web/src/fonts`)**, La Belle Aurore by Kimberly Geswein, Reenie
-  Beanie by Typeco and Lora by the Lora Project Authors, SIL Open Font License 1.1, texts next to the files.
+- **Fonts (`web/src/fonts`)**, La Belle Aurore by Kimberly Geswein and
+  Lora by the Lora Project Authors, SIL Open Font License 1.1, texts next to
+  the files.
