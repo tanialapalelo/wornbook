@@ -9,7 +9,7 @@
 # No secret is ever a build argument. Secrets reach the running container only
 # through its environment.
 
-FROM node:24.22.3-bookworm-slim AS web
+FROM node:26.15.1-bookworm-slim AS web
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN npm install --global pnpm@10.17.1
 WORKDIR /src/web
